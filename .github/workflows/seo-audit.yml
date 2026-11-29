@@ -39,7 +39,7 @@ jobs:
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: '22'
+          node-version: '24'
 
       # The site runs as a single container, so a deploy is a restart and requests
       # during the swap are simply not served. Three of the four post-deploy runs

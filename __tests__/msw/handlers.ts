@@ -174,7 +174,10 @@ export const handlers = [
     }
     const url = new URL(request.url);
     const target = `${API_BASE}${url.pathname.slice(BACKEND_PROXY_PREFIX.length)}${url.search}`;
-    const headers = new Headers(request.headers);
+    // Копия парами, а не `new Headers(request.headers)`: на Node 24 undici зовёт `append`
+    // с третьим служебным аргументом, перехватчик msw пишет его в «сырые» заголовки тройкой,
+    // и копия экземпляра падает `expected name/value pair to be length 2, found 3`.
+    const headers = new Headers([...request.headers]);
     headers.delete(BACKEND_PROXY_HEADER);
     headers.set('authorization', `Bearer ${MSW_PROXY_SESSION_TOKEN}`);
     const hasBody = request.method !== 'GET' && request.method !== 'HEAD';

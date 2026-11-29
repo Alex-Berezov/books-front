@@ -90,7 +90,7 @@ Full layout and where to look for what: [CLAUDE.md](./CLAUDE.md).
 
 ### Prerequisites
 
-- Node.js 22.x LTS (at least 22.12 — required by `sanitize-html`)
+- Node.js 24.x LTS (the image, both pipelines and local runs; `sanitize-html` needs at least 22.12)
 - Yarn (via Corepack)
 
 ### Installation
