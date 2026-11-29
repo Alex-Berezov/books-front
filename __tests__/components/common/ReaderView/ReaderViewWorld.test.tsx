@@ -1,0 +1,185 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ReaderView } from '@/components/common/ReaderView';
+import type { ReaderWorldNames, ReaderWorldPick } from '@/components/common/ReaderView';
+
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/ru/book/anna/read',
+}));
+
+const markWorldNames = vi.fn();
+vi.mock('@/components/common/ReaderView/readerWorldMarks', async () => {
+  const actual = await vi.importActual<
+    typeof import('@/components/common/ReaderView/readerWorldMarks')
+  >('@/components/common/ReaderView/readerWorldMarks');
+  return {
+    ...actual,
+    markWorldNames: (...args: Parameters<typeof actual.markWorldNames>) => {
+      markWorldNames(...args);
+      return actual.markWorldNames(...args);
+    },
+  };
+});
+
+type Chapter = { id: string; number?: number; title: string; content: string };
+const chapters: Chapter[] = [
+  { id: 'c3', number: 3, title: 'Глава 3', content: '<p>Анна вошла.</p>' },
+  { id: 'c4', number: 4, title: 'Глава 4', content: '<p>Анна уехала.</p>' },
+];
+
+let picks: ReaderWorldPick[] = [];
+const world: ReaderWorldNames = {
+  names: [{ key: 'anna', name: 'Анна', type: 'character', hasCore: true, forms: ['Анна'] }],
+  renderCard: (pick) => {
+    picks.push(pick);
+    return (
+      <div role="dialog" aria-label={`card ${pick.entityKey} ${pick.chapterNumber}`}>
+        <button type="button" onClick={pick.onClose}>
+          close
+        </button>
+      </div>
+    );
+  },
+};
+
+const view = (
+  props: { world?: ReaderWorldNames | null; index?: number; chapters?: Chapter[] } = {}
+) => (
+  <ReaderView
+    chapters={props.chapters ?? chapters}
+    currentChapterIndex={props.index ?? 0}
+    onChapterChange={vi.fn()}
+    onBack={vi.fn()}
+    world={props.world === undefined ? world : props.world}
+  />
+);
+const marksOf = (container: HTMLElement) => container.querySelectorAll('[data-world-key]');
+
+/**
+ * Вид читалки и мир книги (`F08-14`, `product.md` §12а): подчёркивания по умолчанию, настройка,
+ * нажатие на имя. Данные карточки вид не грузит - её рисует вызывающий (`renderCard`).
+ */
+describe('ReaderView: character names (F08-14)', () => {
+  beforeEach(() => {
+    picks = [];
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    markWorldNames.mockClear();
+  });
+
+  it('names are underlined by default; the setting off removes them, on brings them back', async () => {
+    const { container } = render(view());
+    await waitFor(() => expect(marksOf(container)).toHaveLength(1));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Настройки чтения' }));
+    const toggle = screen.getByRole('checkbox', { name: 'Подчёркивать имена героев' });
+    expect(toggle).toBeChecked();
+    fireEvent.click(toggle);
+    await waitFor(() => expect(marksOf(container)).toHaveLength(0));
+    expect(container.querySelector('article p')?.innerHTML).toBe('Анна вошла.');
+
+    fireEvent.click(toggle);
+    await waitFor(() => expect(marksOf(container)).toHaveLength(1));
+  });
+
+  it('a tap on a name asks the caller for the card of chapter N; closing returns focus', async () => {
+    const { container } = render(view());
+    await waitFor(() => expect(marksOf(container)).toHaveLength(1));
+    const name = marksOf(container)[0] as HTMLElement;
+    expect(name).toHaveAttribute('role', 'button');
+    fireEvent.click(name);
+
+    expect(screen.getByRole('dialog', { name: 'card anna 3' })).toBeInTheDocument();
+    expect(picks.at(-1)).toMatchObject({ entityKey: 'anna', chapterNumber: 3 });
+    fireEvent.click(screen.getByRole('button', { name: 'close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(name);
+  });
+
+  it('Enter and Space on a name open the card from the keyboard', async () => {
+    const { container } = render(view());
+    await waitFor(() => expect(marksOf(container)).toHaveLength(1));
+    const name = marksOf(container)[0] as HTMLElement;
+    fireEvent.keyDown(name, { key: 'Enter' });
+    expect(screen.getByRole('dialog', { name: 'card anna 3' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'close' }));
+    const space = fireEvent.keyDown(name, { key: ' ' });
+    expect(space).toBe(false);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('a double click or a selection ending on a name selects text, the card does not open', async () => {
+    const { container } = render(view());
+    await waitFor(() => expect(marksOf(container)).toHaveLength(1));
+    const name = marksOf(container)[0] as HTMLElement;
+    fireEvent.click(name, { detail: 2 });
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    const range = document.createRange();
+    range.selectNodeContents(name);
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(range);
+    fireEvent.click(name, { detail: 1 });
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    window.getSelection()?.removeAllRanges();
+    fireEvent.click(name, { detail: 1 });
+    expect(screen.getByRole('dialog', { name: 'card anna 3' })).toBeInTheDocument();
+  });
+
+  it('closing after the name left the text puts focus on the chapter, not on the page', async () => {
+    const { container } = render(view());
+    await waitFor(() => expect(marksOf(container)).toHaveLength(1));
+    const name = marksOf(container)[0] as HTMLElement;
+    fireEvent.click(name);
+    name.remove();
+    fireEvent.click(screen.getByRole('button', { name: 'close' }));
+    expect(document.activeElement).toBe(container.querySelector('article > div'));
+  });
+
+  it('the chapter body mounted after the first render still opens the card', async () => {
+    const { container, rerender } = render(view({ chapters: [] }));
+    rerender(view());
+    await waitFor(() => expect(marksOf(container)).toHaveLength(1));
+    fireEvent.click(marksOf(container)[0]);
+    expect(screen.getByRole('dialog', { name: 'card anna 3' })).toBeInTheDocument();
+  });
+
+  it('a chapter change closes the open card', async () => {
+    const { container, rerender } = render(view());
+    await waitFor(() => expect(marksOf(container)).toHaveLength(1));
+    fireEvent.click(marksOf(container)[0]);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    rerender(view({ index: 1 }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(container.querySelector('[data-world-key]')).not.toBeNull());
+  });
+
+  it('no world vs world: the names module runs only with a world', async () => {
+    const { unmount } = render(view({ world: null }));
+    fireEvent.click(screen.getByRole('button', { name: 'Настройки чтения' }));
+    expect(screen.getByRole('slider')).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    unmount();
+    // Положительный контроль того же ожидания: тот же вид с миром размечает главу.
+    const withWorld = render(view());
+    await waitFor(() => expect(markWorldNames).toHaveBeenCalledTimes(1));
+    expect(marksOf(withWorld.container)).toHaveLength(1);
+  });
+
+  it('a chapter without a number (admin preview data): no marks and no setting', async () => {
+    const { container } = render(
+      view({ chapters: [{ id: 'p1', title: 'Черновик', content: '<p>Анна вошла.</p>' }] })
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Настройки чтения' }));
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    // Ленивый модуль за это время догрузился бы (контроль - в тесте выше): ждём его загрузку.
+    await act(async () => {
+      await import('@/components/common/ReaderView/readerWorldMarks');
+    });
+    expect(marksOf(container)).toHaveLength(0);
+    expect(markWorldNames).not.toHaveBeenCalled();
+  });
+});

@@ -126,6 +126,10 @@ $line-height-tight: 1.2;
 $line-height-base: 1.5;
 $line-height-relaxed: 1.75;
 
+// Подчёркивание имени в тексте книги (имя героя в читалке, F08-14): в долях шрифта текста.
+$underline-thickness-thin: 0.06em;
+$underline-offset: 0.2em;
+
 // Z-index - Layers
 $z-index-dropdown: 1000;
 $z-index-modal: 1050;

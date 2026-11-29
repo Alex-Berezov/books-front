@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation';
+import { pickWorldPageVersion, worldPageSlug } from '@/lib/seo/book-world';
 import { resolveBookForSubroute } from '@/lib/utils/book-route-guard';
 import type { SupportedLang } from '@/lib/i18n/lang';
 import type { Metadata } from 'next';
@@ -7,7 +8,9 @@ import {
   paragraphFromSearchParams,
   readerChapterQuery,
 } from './chapterParam';
+import { loadLinkEntities } from '../worldLinks';
 import ReaderClient from './ReaderClient';
+import { readerWorldOf } from './readerWorld';
 
 export const metadata: Metadata = {
   robots: 'noindex, follow',
@@ -52,6 +55,23 @@ export default async function Page({ params, searchParams }: Props) {
     redirect(readUrl(lang, chapter, paragraph)(book.slug));
   }
 
+  // Мир книги языка страницы (`F08-14`): тот же публичный список без токена, что у перелинковки.
+  // Отказ, 404 и 451 списка - `[]`: читалка открывается без подчёркиваний, как до пачки.
+  // Только когда версия мира языка страницы - та самая текстовая версия, что читалка покажет: иначе
+  // («к главе N» по номерам другой версии, текст другого языка без версии этого) подчёркиваний нет.
+  const pageWorldVersion = pickWorldPageVersion(book, supportedLang);
+  const worldVersion =
+    pageWorldVersion && pageWorldVersion.id === book.versionIds?.text ? pageWorldVersion : null;
+  const worldEntities = await loadLinkEntities(worldVersion);
+  const world = worldVersion
+    ? readerWorldOf(
+        supportedLang,
+        worldVersion.id,
+        worldPageSlug(worldVersion, book, slug),
+        worldEntities
+      )
+    : null;
+
   // `book.slug || slug`: проверка выше уже считает поле ненадёжным, и уезжать
   // в клиент оно должно с тем же допущением — иначе `undefined` ушёл бы
   // в `/books/undefined/reader-bootstrap` и в кнопку «назад».
@@ -59,6 +79,7 @@ export default async function Page({ params, searchParams }: Props) {
     <ReaderClient
       params={{ lang, slug: book.slug || slug }}
       hasTextVersion={Boolean(book.versionIds?.text)}
+      world={world}
     />
   );
 }

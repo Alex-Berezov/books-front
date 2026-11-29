@@ -332,6 +332,12 @@
       "light": "Claro",
       "sepia": "Sepia",
       "dark": "Oscuro"
+    },
+    "world": {
+      "title": "Mundo del libro",
+      "names": "Subrayar los nombres de los personajes",
+      "cardTitle": "Lo que se sabe hasta el capítulo {n}",
+      "fullPage": "Página completa del personaje"
     }
   },
   "player": {

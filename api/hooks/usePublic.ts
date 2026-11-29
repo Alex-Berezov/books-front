@@ -22,6 +22,7 @@ import type {
   PaginatedResult,
   TagListItem,
   ReaderBootstrapResponse,
+  BookWorldEntityResponse,
 } from '@/types/api-schema';
 
 /**
@@ -232,6 +233,22 @@ export const usePublicChapters = (
     ...options,
   });
 };
+
+/**
+ * Сущность мира книги для карточки читалки (`F08-14`): запрос только по нажатию на имя
+ * (`enabled` - ключ выбран), кэш по версии и ключу - повторное нажатие на того же героя без сети.
+ */
+export const useReaderWorldEntity = (
+  versionId: string,
+  key: string | null
+): UseQueryResult<BookWorldEntityResponse, ApiError> =>
+  useQuery<BookWorldEntityResponse, ApiError>({
+    queryKey: queryKeys.readerWorldEntity(versionId, key),
+    queryFn: () => publicApi.getReaderWorldEntity(versionId, key ?? ''),
+    staleTime: staleTimeConfig.public,
+    enabled: !!versionId && !!key,
+    retry: false,
+  });
 
 /**
  * Hook for getting reader bootstrap info in a single request.

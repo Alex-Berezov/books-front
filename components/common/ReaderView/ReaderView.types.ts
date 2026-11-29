@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { LinkIndexEntity } from '@/lib/book-world/link-entities';
 
 /**
  * One chapter as the reader shows it. The public `reader-bootstrap` chapter and
@@ -9,6 +10,32 @@ export interface ReaderViewChapter {
   id: string;
   title?: string;
   content?: string;
+  /** Номер главы в версии: «Что известно к главе N» (`F08-14`). У админского предпросмотра его может не быть. */
+  number?: number;
+}
+
+/**
+ * Имя, которое читалка подчёркивает (`F08-14`, `product.md` §12а): ключ, имя и формы строки мира.
+ * Владельцев формы считают по всем строкам, поэтому сюда идут и сущности без страницы
+ * (`hasCore: false`) - подчёркивается только строка со страницей.
+ */
+export type ReaderWorldName = LinkIndexEntity;
+
+/** Нажатое имя: что показать в карточке героя и как её закрыть. */
+export interface ReaderWorldPick {
+  entityKey: string;
+  /** Номер главы на экране: карточка «Что известно к главе N». */
+  chapterNumber: number;
+  onClose: () => void;
+}
+
+/**
+ * Мир книги для вида читалки: имена для подчёркивания и карточка по нажатию. Данные карточки
+ * грузит вызывающий: вид сам в API не ходит (предпросмотр черновика показывает ту же читалку).
+ */
+export interface ReaderWorldNames {
+  names: readonly ReaderWorldName[];
+  renderCard: (pick: ReaderWorldPick) => ReactNode;
 }
 
 /**
@@ -35,4 +62,9 @@ export interface ReaderViewProps {
   notice?: ReactNode;
   /** Абзац из ссылки: прокрутить к нему и подсветить; неверный номер - глава остаётся в начале. */
   linkedParagraph?: ReaderLinkedParagraph | null;
+  /**
+   * Мир книги (`F08-14`): имена героев со страницей подчёркиваются, нажатие - карточка героя.
+   * Нет - читалка без подчёркиваний (админский предпросмотр, книга без мира на языке страницы).
+   */
+  world?: ReaderWorldNames | null;
 }

@@ -162,6 +162,10 @@ export const queryKeys = {
   authorAllBookCards: (lang: string, slug: string, total: number) =>
     ['authorAllBookCards', lang, slug, total] as const,
 
+  /** Book world entity for the reader card (F08-14): ['readerWorldEntity', versionId, key] */
+  readerWorldEntity: (versionId: string, key: string | null) =>
+    ['readerWorldEntity', versionId, key] as const,
+
   /** User bookshelf: ['bookshelf', page, limit] */
   bookshelf: (page?: number, limit?: number) => ['bookshelf', { page, limit }] as const,
 } as const;

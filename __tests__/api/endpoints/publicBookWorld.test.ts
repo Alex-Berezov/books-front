@@ -1,6 +1,10 @@
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
-import { getPublicBookWorld, getPublicBookWorldEntity } from '@/api/endpoints/public';
+import {
+  getPublicBookWorld,
+  getPublicBookWorldEntity,
+  getReaderWorldEntity,
+} from '@/api/endpoints/public';
 import { ApiError } from '@/types/api';
 import type { BookWorldEntityResponse } from '@/types/api-schema';
 import { server } from '../../msw/server';
@@ -89,5 +93,47 @@ describe('getPublicBookWorld и getPublicBookWorldEntity', () => {
       statusCode: 404,
     });
     await expect(getPublicBookWorldEntity('ver-1', 'x')).rejects.toBeInstanceOf(ApiError);
+  });
+});
+
+/**
+ * Карточка читалки (F08-14, решение арбитра `F08 | F08-14` Р3): из браузера прямо в API - без токена,
+ * без прокси и без заголовка страны, ключ кодируется в пути.
+ */
+describe('getReaderWorldEntity', () => {
+  it('no token, no country header, no proxy; the key is encoded in the path', async () => {
+    let seen: { url: string; authorization: string | null; country: string | null } | null = null;
+    server.use(
+      http.get('http://localhost:5000/api/versions/:versionId/world/:key', ({ request }) => {
+        seen = {
+          url: request.url,
+          authorization: request.headers.get('authorization'),
+          country: request.headers.get('x-visitor-country'),
+        };
+        return HttpResponse.json({
+          language: 'ru',
+          chapterNumbers: [],
+          alternates: [],
+          image: null,
+          entity: { key: 'a/b?c' },
+        });
+      })
+    );
+
+    await getReaderWorldEntity('ver-1', 'a/b?c');
+    expect(seen).toEqual({
+      url: 'http://localhost:5000/api/versions/ver-1/world/a%2Fb%3Fc',
+      authorization: null,
+      country: null,
+    });
+  });
+
+  it('404 is an ApiError with status 404 (the card falls back to «In brief»)', async () => {
+    server.use(
+      http.get('http://localhost:5000/api/versions/:versionId/world/:key', () =>
+        HttpResponse.json({ message: 'Not found' }, { status: 404 })
+      )
+    );
+    await expect(getReaderWorldEntity('ver-1', 'anna')).rejects.toMatchObject({ statusCode: 404 });
   });
 });

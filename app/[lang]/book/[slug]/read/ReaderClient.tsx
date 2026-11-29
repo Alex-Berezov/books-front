@@ -16,11 +16,13 @@ import {
   useProgressIdentity,
   useProgressSync,
 } from '@/lib/reading-progress';
+import type { ReaderPageWorld } from './readerWorld';
 import type { ReaderLinkedParagraph } from '@/components/common/ReaderView';
 import type { SupportedLang } from '@/lib/i18n/lang';
 import type { ReaderBootstrapChapter } from '@/types/api-schema';
 import { readerChapterQuery } from './chapterParam';
 import styles from './reader.module.scss';
+import { useReaderViewWorld } from './ReaderWorldCard';
 import { useLinkedChapter } from './useLinkedChapter';
 
 type Props = {
@@ -29,9 +31,11 @@ type Props = {
   // читает обзор книги, чтобы отдать честный 404 (LEGACY-084), — а `reader-bootstrap`
   // на такой книге отвечает 404 и от настоящего отказа неотличим.
   hasTextVersion?: boolean;
+  /** Мир книги языка страницы (`F08-14`): подчёркивания имён и карточка героя; `null` - без них. */
+  world?: ReaderPageWorld | null;
 };
 
-export default function ReaderClient({ params, hasTextVersion }: Props) {
+export default function ReaderClient({ params, hasTextVersion, world }: Props) {
   const { lang, slug } = params;
   const supportedLang = lang as SupportedLang;
   const router = useRouter();
@@ -41,6 +45,11 @@ export default function ReaderClient({ params, hasTextVersion }: Props) {
   const userId = session?.user ? (session.user as { id?: string }).id || undefined : undefined;
 
   const { data: bootstrapData, isLoading, error } = useReaderBootstrap(supportedLang, slug, userId);
+  // Мир со страницы взят по обзору книги (ISR), главы - из свежего бутстрапа: в окне переиздания
+  // это разные версии, и «к главе N» считалось бы по чужим главам - тогда подчёркиваний нет.
+  const viewWorld = useReaderViewWorld(
+    world && world.versionId === bootstrapData?.versionId ? world : null
+  );
 
   const chapters = useMemo(() => bootstrapData?.chapters || [], [bootstrapData]);
   const versionId = bootstrapData?.versionId || '';
@@ -336,6 +345,7 @@ export default function ReaderClient({ params, hasTextVersion }: Props) {
       onChapterChange={goToChapter}
       onBack={goBack}
       linkedParagraph={linkedParagraph}
+      world={viewWorld}
     />
   );
 }

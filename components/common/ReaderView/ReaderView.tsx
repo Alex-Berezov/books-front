@@ -11,6 +11,7 @@ import { ReaderSettings } from './ReaderSettings';
 import { DEFAULT_LINE_HEIGHT_INDEX } from './ReaderView.constants';
 import styles from './ReaderView.module.scss';
 import { useLinkedParagraph } from './useLinkedParagraph';
+import { useReaderWorld } from './useReaderWorld';
 
 const lineHeightMap: Record<LineHeightIndex, string> = {
   0: styles.lineHeight12,
@@ -75,6 +76,8 @@ export const ReaderView: FC<ReaderViewProps> = (props) => {
   }, [currentChapterId]);
 
   useLinkedParagraph(chapterBodyRef, currentChapter, linkedParagraph, styles.linkedParagraph);
+  // Мир книги (`F08-14`): подчёркивания имён, настройка и карточка героя.
+  const worldNames = useReaderWorld(chapterBodyRef, currentChapter, props.world, styles.worldName);
 
   // The bar width is computed, so it goes in as a css variable through the ref:
   // a `style` prop is a lint error here (LEGACY-050).
@@ -178,16 +181,19 @@ export const ReaderView: FC<ReaderViewProps> = (props) => {
             onThemeChange={setTheme}
             onFontSizeChange={setFontSize}
             onLineHeightChange={setLineHeightIndex}
+            worldNames={worldNames.enabled}
+            onWorldNamesChange={worldNames.setEnabled}
           />
         </ReaderDrawer>
       )}
 
+      {worldNames.card}
       <div ref={contentRef} className={styles.contentArea}>
         <div className={styles.contentContainer}>
           {currentChapter ? (
             <article>
               <h1 className={styles.chapterHeader}>{currentChapter.title}</h1>
-              <div ref={chapterBodyRef}>
+              <div ref={chapterBodyRef} tabIndex={-1}>
                 <RichTextContent
                   html={currentChapter.content || ''}
                   className={`${styles.chapterBody} ${fontSizeMap[fontSize]} ${lineHeightMap[lineHeightIndex]}`}

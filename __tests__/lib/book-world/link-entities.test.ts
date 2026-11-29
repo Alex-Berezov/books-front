@@ -33,8 +33,10 @@ const chapter = {
   template: 'Глава {n}',
   href: (n: number) => (n <= 5 ? `/ru/book/b/read?chapter=${n}` : null),
 };
-const session = (entities: BookWorldListEntity[], opts?: { selfKey?: string; limit?: number }) =>
-  createLinkSession(buildLinkIndex(entities, hrefOf, chapter), opts);
+const session = (
+  entities: BookWorldListEntity[],
+  opts?: { selfKey?: string; limit?: number; keepQuoted?: boolean }
+) => createLinkSession(buildLinkIndex(entities, hrefOf, chapter), opts);
 const kinds = (text: string, s: ReturnType<typeof session>) =>
   linkText(text, s).map((x) => (x.kind === 'text' ? x.text : `[${x.kind}:${x.text}]`));
 
@@ -82,6 +84,16 @@ describe('linkText', () => {
       '[entity:Анна]',
       ' ждёт.',
     ]);
+  });
+
+  it('keepQuoted (читалка, F08-14 Р1): имя в кавычках находится, без него - нет', () => {
+    const text = '«Анна ушла»';
+    expect(kinds(text, session(heroes, { keepQuoted: true }))).toEqual([
+      '«',
+      '[entity:Анна]',
+      ' ушла»',
+    ]);
+    expect(kinds(text, session(heroes))).toEqual(['«Анна ушла»']);
   });
 
   it('на себя не ссылается', () => {

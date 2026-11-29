@@ -80,6 +80,8 @@ const ANCHORS = [
  * chapters (`AUDIO_CHAPTERS_PAGE_LIMIT`, as many as the player loads) for «Listen» on
  * `/wiki/{key}` (`revalidate`); the `WorldBeacon` POST moved to
  * `api/endpoints/public-world-beacon.ts` (`no-store`) and is counted there instead.
+ * 53 on 29.11.2026 (F08-14): `getReaderWorldEntity` - the reader card reads one world entity from
+ * the browser, straight to the API without a token (`no-store`; decision `F08 | F08-14` Р3).
  *
  * 🔴 Сверка точная (`toBe`), а не «не меньше», — решение арбитра 22.09.2026
  * (`books-app-docs/ai-context/decisions-log.md`). Односторонний порог не ловил тихую
@@ -91,7 +93,7 @@ const ANCHORS = [
  * прогона. Снимка в отдельном файле и автообновления у него нет нарочно: менять его
  * должно быть ровно так же заметно, как и всё остальное в этом файле.
  */
-const EXPECTED_BLOCKS = 52;
+const EXPECTED_BLOCKS = 53;
 
 /** `httpGet<...>(` / `httpGetAuth<...>(` — the call site, not the import line. */
 const CALL_SITE = /\bhttpGet(?:Auth)?</g;

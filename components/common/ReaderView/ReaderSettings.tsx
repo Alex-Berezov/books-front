@@ -13,12 +13,23 @@ interface ReaderSettingsProps {
   onThemeChange: (theme: Theme) => void;
   onFontSizeChange: (size: FontSize) => void;
   onLineHeightChange: (index: LineHeightIndex) => void;
+  /** Подчёркивания имён героев (`F08-14`); `undefined` - у книги нет мира, переключателя нет. */
+  worldNames?: boolean;
+  onWorldNamesChange?: (on: boolean) => void;
 }
 
-/** Body of the settings drawer: theme, font size, line height. */
+/** Body of the settings drawer: theme, font size, line height, character names (`F08-14`). */
 export const ReaderSettings: FC<ReaderSettingsProps> = (props) => {
-  const { theme, fontSize, lineHeightIndex, onThemeChange, onFontSizeChange, onLineHeightChange } =
-    props;
+  const {
+    theme,
+    fontSize,
+    lineHeightIndex,
+    onThemeChange,
+    onFontSizeChange,
+    onLineHeightChange,
+    worldNames,
+    onWorldNamesChange,
+  } = props;
   const { t } = useTranslation();
 
   return (
@@ -75,6 +86,20 @@ export const ReaderSettings: FC<ReaderSettingsProps> = (props) => {
           aria-valuetext={String(LINE_HEIGHTS[lineHeightIndex])}
         />
       </div>
+
+      {worldNames !== undefined && (
+        <div className={styles.settingsSection}>
+          <h4 className={styles.settingsTitle}>{t('reader.world.title')}</h4>
+          <label className={styles.worldToggle}>
+            <input
+              type="checkbox"
+              checked={worldNames}
+              onChange={(e) => onWorldNamesChange?.(e.target.checked)}
+            />
+            {t('reader.world.names')}
+          </label>
+        </div>
+      )}
     </div>
   );
 };

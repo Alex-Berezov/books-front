@@ -384,6 +384,12 @@
       "light": "Light",
       "sepia": "Sepia",
       "dark": "Dark"
+    },
+    "world": {
+      "title": "Book world",
+      "names": "Underline character names",
+      "cardTitle": "What we know up to chapter {n}",
+      "fullPage": "Full character page"
     }
   },
   "player": {

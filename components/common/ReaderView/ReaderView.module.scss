@@ -240,6 +240,29 @@
   border-radius: $border-radius-sm;
 }
 
+// Имя героя со страницей (F08-14): строчный `span role=button` - текст книги с тонким
+// подчёркиванием, выделяется, копируется и переносится как текст. Цвет - текущий текста.
+.worldName {
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-thickness: $underline-thickness-thin;
+  text-underline-offset: $underline-offset;
+  text-decoration-style: dotted;
+
+  &:hover,
+  &:focus-visible {
+    text-decoration-style: solid;
+  }
+}
+
+.worldToggle {
+  display: flex;
+  align-items: center;
+  gap: $spacing-sm;
+  font-size: $font-size-sm;
+  cursor: pointer;
+}
+
 // Font sizes
 .fontSizeSm {
   font-size: 15px;

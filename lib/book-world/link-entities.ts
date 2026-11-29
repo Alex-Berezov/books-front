@@ -1,5 +1,4 @@
 import { decodeEntities, htmlEntityPattern } from '@/lib/utils/html-entities';
-import type { BookWorldListEntity } from '@/types/api-schema';
 
 /**
  * Перелинковка (F08-5, `product.md` §11, `tech.md` §7): имена героев и «глава N» в готовом тексте
@@ -102,6 +101,19 @@ export interface LinkIndex {
 }
 
 /**
+ * Поля строки списка мира, по которым строится индекс: строка `BookWorldListEntity` подходит целиком,
+ * читалка (`F08-14`) передаёт только их.
+ */
+export interface LinkIndexEntity {
+  key: string;
+  type: string;
+  name: string;
+  forms?: string[];
+  hasCore: boolean;
+  editor?: unknown;
+}
+
+/**
  * Индекс поиска по публичному списку мира (решения арбитра `F08 | F08-5` Q2, `F08 | F08-5b` Q12).
  * Владельцев формы считают по всем строкам списка, со страницей и без: форма у двух и более
  * сущностей или у сущности без страницы ссылки не даёт. Все формы идут в поиск, поэтому длинная
@@ -109,7 +121,7 @@ export interface LinkIndex {
  * находится. Сущность без `forms` (бэкенд не отдал) сама ссылки не получает, но владеет своим именем как помеха: чужая форма с тем же именем ссылки не даёт (ложная ссылка хуже пропущенной).
  */
 export function buildLinkIndex(
-  allEntities: readonly BookWorldListEntity[],
+  allEntities: readonly LinkIndexEntity[],
   hrefOf: (key: string) => string,
   chapter?: ChapterRule | null
 ): LinkIndex {
@@ -192,11 +204,16 @@ export interface LinkSession {
   /** Страница самой сущности: ссылка на себя не ставится. */
   selfKey?: string;
   limit: number;
+  /**
+   * Имя внутри кавычек тоже находится. Цитаты пропускает перелинковка страниц (§11); текст книги в
+   * читалке - нет: кавычки там - диалог тех же героев (решение арбитра `F08 | F08-14` Р1).
+   */
+  keepQuoted?: boolean;
 }
 
 export function createLinkSession(
   index: LinkIndex,
-  options: { selfKey?: string; limit?: number } = {}
+  options: { selfKey?: string; limit?: number; keepQuoted?: boolean } = {}
 ): LinkSession {
   return {
     index,
@@ -204,6 +221,7 @@ export function createLinkSession(
     count: 0,
     selfKey: options.selfKey,
     limit: options.limit ?? LINK_ENTITIES_PAGE_LIMIT,
+    keepQuoted: options.keepQuoted,
   };
 }
 
@@ -299,7 +317,7 @@ export function linkText(
   const out: LinkSegment[] = [];
   let pos = 0;
   for (const hit of hits) {
-    if (hit.start < pos || inQuote(hit.start)) continue;
+    if (hit.start < pos || (!session.keepQuoted && inQuote(hit.start))) continue;
     if (hit.segment.kind === 'entity') {
       const { key } = hit.segment;
       if (key === session.selfKey || session.used.has(key) || session.count >= session.limit)

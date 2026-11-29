@@ -210,6 +210,7 @@ export {
   useTagBooks,
   useSeoResolve,
   useReaderBootstrap,
+  useReaderWorldEntity,
   usePublicTags,
   useAuthorAllBookCards,
 } from './usePublic';
