@@ -522,6 +522,43 @@ jobs:
             echo "Похоже, образ ghcr.io/alex-berezov/books:latest старше F08-3a / v1.0.324, или сид books/prisma/seed-world.ts разошёлся со спекой e2e/book-world.spec.ts."
             exit 1
           fi
+          # 🔴 Седьмая часть - данные приёмки фичи (`F08-15`, `e2e/book-world.spec.ts`, блоки
+          # «acceptance of the feature»): пересказ `en` у `world-acceptance` (перелинковка §19 п.8),
+          # `world-acceptance-nochapters` - версия en без глав и без публичных сущностей (решение
+          # `F08 | F08-15` В1), `world-acceptance-long` - 25 глав и герой `kit-moss` в списке мира
+          # (перенос полосы, В5). Образ без этого сида дал бы в спеке «404» и «нет ссылки» без диагноза.
+          if ! jq -e '.versions[] | select(.language == "en") | (._count.summaries // 0) > 0' "$RUNNER_TEMP/world-book.json" > /dev/null; then
+            echo "::error::У версии en книги world-acceptance нет пересказа (ожидался 1)."
+            echo "Похоже, образ ghcr.io/alex-berezov/books:latest старше F08-15, или сид books/prisma/seed-world.ts разошёлся со спекой e2e/book-world.spec.ts."
+            exit 1
+          fi
+          if ! curl -fsS "http://127.0.0.1:5000/api/en/books/world-acceptance-nochapters/overview" -o "$RUNNER_TEMP/world-nochapters.json" \
+            || ! jq -e '[.versions[] | select(.language == "en")] | length > 0 and all(._count.chapters == 0 and ._count.worldEntities == 0)' "$RUNNER_TEMP/world-nochapters.json" > /dev/null; then
+            echo "::error::Книга приёмки мира en/world-acceptance-nochapters не отдаётся, или у версии en есть главы или публичные сущности (ожидался 0 и 0)."
+            echo "Похоже, образ ghcr.io/alex-berezov/books:latest старше F08-15, или сид books/prisma/seed-world.ts разошёлся со спекой e2e/book-world.spec.ts."
+            exit 1
+          fi
+          if ! curl -fsS "http://127.0.0.1:5000/api/en/books/world-acceptance-long/overview" -o "$RUNNER_TEMP/world-long.json" \
+            || ! lid=$(jq -er '.versions[] | select(.language == "en" and ._count.chapters == 25 and (._count.worldEntities // 0) > 0) | .id' "$RUNNER_TEMP/world-long.json") \
+            || ! curl -fsS "http://127.0.0.1:5000/api/versions/${lid}/world" -o "$RUNNER_TEMP/world-long-list.json" \
+            || ! jq -e '[.entities[].key] | index("kit-moss") != null' "$RUNNER_TEMP/world-long-list.json" > /dev/null; then
+            echo "::error::Книга приёмки мира en/world-acceptance-long не отдаётся, у версии en не 25 глав, или её мир не несёт героя kit-moss."
+            echo "Похоже, образ ghcr.io/alex-berezov/books:latest старше F08-15, или сид books/prisma/seed-world.ts разошёлся со спекой e2e/book-world.spec.ts."
+            exit 1
+          fi
+          # Полный герой приёмки (`F08-15`, §19 п.1): у `anna-lark` en принятая иллюстрация, у ru -
+          # отношения к ru-герою `tom-reed` и источники.
+          if ! curl -fsS "http://127.0.0.1:5000/api/versions/${id}/world/anna-lark" -o "$RUNNER_TEMP/world-anna-en.json" \
+            || ! jq -e '.image != null and (.image.url | type == "string")' "$RUNNER_TEMP/world-anna-en.json" > /dev/null \
+            || ! rid=$(jq -er '.versions[] | select(.language == "ru") | .id' "$RUNNER_TEMP/world-book.json") \
+            || ! curl -fsS "http://127.0.0.1:5000/api/versions/${rid}/world/anna-lark" -o "$RUNNER_TEMP/world-anna-ru.json" \
+            || ! jq -e '([.entity.relations[]?.to] | index("tom-reed") != null) and ((.entity.sources // []) | length > 0)' "$RUNNER_TEMP/world-anna-ru.json" > /dev/null \
+            || ! curl -fsS "http://127.0.0.1:5000/api/versions/${rid}/world" -o "$RUNNER_TEMP/world-ru-list.json" \
+            || ! jq -e '[.entities[].key] | index("anna-lark") != null and index("tom-reed") != null' "$RUNNER_TEMP/world-ru-list.json" > /dev/null; then
+            echo "::error::Герой anna-lark книги world-acceptance без принятой иллюстрации (en), без связи с tom-reed и источников (ru), или в мире ru нет героев anna-lark и tom-reed."
+            echo "Похоже, образ ghcr.io/alex-berezov/books:latest старше F08-15, или сид books/prisma/seed-world.ts разошёлся со спекой e2e/book-world.spec.ts."
+            exit 1
+          fi
           echo "книга приёмки мира на месте"
 
       # Сборка здесь потому, что lint, typecheck и тесты её не заменяют.

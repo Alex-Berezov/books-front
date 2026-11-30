@@ -14,7 +14,12 @@ import { test, expect } from '@playwright/test';
  * - `brass-compass` (предмет, связь с `anna-lark`), `high-water` (понятие), `night-crossing` (событие,
  *   сцены в главах 2 и 3, герой `anna-lark`) в `world-acceptance` - `F08-13c`, только `en`;
  * - `world-acceptance-noindex` - редакторский `noindex` книги: мир есть, но закрыт от индекса;
- * - `world-acceptance-hidden` - сущность скрыта: `/wiki` - 404.
+ * - `world-acceptance-hidden` - сущность скрыта: `/wiki` - 404;
+ * - приёмка фичи (`F08-15`, `product.md` §19, решения арбитра `F08 | F08-15` В1-В7): у `anna-lark`
+ *   принятая иллюстрация и на `ru` все блоки (на `ru` есть и `tom-reed` - связь и сосед); у `world-acceptance`
+ *   пересказ `en` (имя Анны в заголовке и дважды в абзаце, Тома - впервые в цитате; Lou Grey, Sam Holt, Ned Fox -
+ *   текстом); `world-acceptance-nochapters` - версия без глав, герой с текстом ядра - 404 (§3);
+ *   `world-acceptance-long` - 25 глав с номерами 1-4 и 6-26, герой `kit-moss` во всех, кроме 13.
  *
  * ⚠️ Слаги и тексты живут в сиде бэкенда (образ `ghcr.io/alex-berezov/books:latest`). Переименуешь
  * там - поправь здесь. Спека не пропускается, когда сида в образе ещё нет: красный прогон - сигнал,
@@ -25,6 +30,8 @@ const SLUG = {
   book: 'world-acceptance',
   noindex: 'world-acceptance-noindex',
   hidden: 'world-acceptance-hidden',
+  noChapters: 'world-acceptance-nochapters',
+  long: 'world-acceptance-long',
 } as const;
 
 const wikiUrl = (lang: string, slug: string) => `/${lang}/book/${slug}/wiki`;
@@ -72,13 +79,14 @@ test.describe('Book world: general page (F08-3b, §4)', () => {
     );
   });
 
-  test('ru: h1 by the Russian formula, only the hero that exists in ru', async ({ page }) => {
+  test('ru: h1 by the Russian formula, only the heroes that exist in ru', async ({ page }) => {
     await page.goto(wikiUrl('ru', SLUG.book));
 
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(
       '«Приёмка мира книги»: мир книги — герои, места и понятия'
     );
     await expect(page.getByRole('link', { name: 'Анна Ларк', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Том Рид', exact: true })).toBeVisible();
     await expect(page.getByText('Tom Reed')).toHaveCount(0);
   });
 
@@ -90,8 +98,8 @@ test.describe('Book world: general page (F08-3b, §4)', () => {
     expect(await hreflangs(page)).toEqual(['en', 'ru', 'x-default']);
   });
 
-  // У книг сида нет анализа и пересказа (`seed-world.ts`), поэтому вход в мир проверяется
-  // со страницы книги: серверная ссылка с развёрнутой подписью ведёт на общую страницу.
+  // Вход в мир проверяется со страницы книги: серверная ссылка с развёрнутой подписью ведёт на
+  // общую страницу (у книг сида нет анализа; пересказ `en` - только у `world-acceptance`, `F08-15`).
   test('the book page links to the book world', async ({ page }) => {
     await page.goto(`/en/book/${SLUG.book}`);
     await expect(
@@ -585,4 +593,402 @@ test.describe('Book world: objects, terms and events at phone width (F08-13c)', 
     ).toBeVisible();
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
   });
+});
+
+/** Ссылка на страницу сущности: адрес кончается `/wiki/{key}` (якорь и параметры не ставятся). */
+const entityLinks = (page: import('@playwright/test').Page, key: string) =>
+  page.locator(`a[href$="/wiki/${key}"]`);
+
+/** Карта мира языка (`lib/sitemap/world.ts`): у сида один файл на язык. */
+const worldSitemap = async (
+  request: import('@playwright/test').APIRequestContext,
+  lang: string
+) => {
+  const response = await request.get(`/sitemaps/sitemap-world-${lang}-1.xml`);
+  expect(response.status()).toBe(200);
+  return response.text();
+};
+
+/** Номера глав, на которые ведут закрашенные клетки полосы присутствия. */
+const presenceChapters = (page: import('@playwright/test').Page) =>
+  page
+    .locator('#presence ol a')
+    .evaluateAll((links) =>
+      links.map((a) =>
+        Number(new URL(a.getAttribute('href') ?? '', 'http://x').searchParams.get('chapter'))
+      )
+    );
+
+/** Апстрим прогона - свой бэкенд с засеянной базой (`ci.yml`, как `backend-proxy.spec.ts`). */
+const API_BASE_URL = process.env.E2E_API_BASE_URL ?? 'http://127.0.0.1:5000/api';
+
+/**
+ * Исходный текст глав версии `en` книги - из ручки глав, а не из читалки: в тексте читалки есть
+ * строки интерфейса, и цитата могла бы «найтись» в них. Без своей нормализации (решение `F08 | F08-15` В7).
+ */
+const chapterSources = async (
+  request: import('@playwright/test').APIRequestContext,
+  slug: string
+): Promise<Map<number, string>> => {
+  const overview = await request.get(`${API_BASE_URL}/en/books/${slug}/overview`);
+  expect(overview.status()).toBe(200);
+  const { versions } = (await overview.json()) as { versions: { id: string; language: string }[] };
+  const en = versions.find((v) => v.language === 'en');
+  expect(en, `${slug}: нет версии en`).toBeTruthy();
+  const response = await request.get(`${API_BASE_URL}/versions/${en!.id}/chapters`);
+  expect(response.status()).toBe(200);
+  const { items } = (await response.json()) as { items: { number: number; content: string }[] };
+  expect(items.length).toBeGreaterThan(0);
+  return new Map(items.map((c) => [c.number, c.content]));
+};
+
+test.describe('Book world: acceptance of the feature (F08-15, §19)', () => {
+  // п.1 на `ru`: все блоки §5, включая отношения и соседа в «Дальше» (ru-герой `tom-reed`, В7).
+  test('п.1 ru full hero: blocks in order, TOC equals the h2 list', async ({ page }) => {
+    await page.goto(entityUrl('ru', SLUG.book, 'anna-lark'));
+    const h2 = (
+      await page.locator('main').getByRole('heading', { level: 2 }).allTextContents()
+    ).filter((title) => title !== 'Редакция Bibliaris');
+    expect(h2).toEqual([
+      'О герое',
+      'Коротко',
+      'Присутствие по главам',
+      'Внешность',
+      'Характер',
+      'Путь героя',
+      'Ключевые сцены',
+      'Отношения',
+      'Цитаты',
+      'Образ в критике',
+      'Прототипы',
+      'В экранизациях',
+      'Источники',
+      'Частые вопросы: Анна Ларк',
+      'Дальше',
+    ]);
+    const toc = await page
+      .locator('nav[aria-labelledby="world-toc-title"] a')
+      .evaluateAll((links) => links.map((a) => a.textContent));
+    expect(toc).toEqual(h2);
+
+    // Сосед и связь ведут на ru-страницу героя (в «Отношениях» он дважды: связь и «чаще всего в одних
+    // главах с»), сцена - в ru-читалку на свою главу.
+    const tomRu = entityUrl('ru', SLUG.book, 'tom-reed');
+    await expect(
+      page.locator('#relations').getByRole('link', { name: 'Том Рид' }).first()
+    ).toHaveAttribute('href', tomRu);
+    await expect(page.locator('#next').getByRole('link', { name: 'Том Рид' })).toHaveAttribute(
+      'href',
+      tomRu
+    );
+    await expect(
+      page.locator('#scenes').getByRole('link', { name: 'Читать сцену' }).first()
+    ).toHaveAttribute('href', new RegExp(`^/ru/book/${SLUG.book}/read\\?chapter=1(&|$)`));
+  });
+
+  test('п.1 the infobox shows the accepted illustration', async ({ page }) => {
+    await page.goto(entityUrl('en', SLUG.book, 'anna-lark'));
+    await expect(
+      page.locator('main img[alt="Anna Lark, illustration for the book “World Acceptance”"]')
+    ).toHaveAttribute('src', /world-acceptance\/anna-lark\.png/);
+    // Минимальный герой без картинки - иначе находка выше могла бы быть картинкой любого героя.
+    await page.goto(entityUrl('en', SLUG.book, 'tom-reed'));
+    await expect(page.locator('main img[alt*="illustration for the book"]')).toHaveCount(0);
+  });
+
+  // п.2-3: героя без страницы нет в карте и ни одна страница не ставит на него ссылку - ни общая,
+  // ни страница героя, ни пересказ; имя в пересказе остаётся текстом.
+  for (const [key, name] of [
+    ['lou-grey', 'Lou Grey'],
+    ['sam-holt', 'Sam Holt'],
+    ['ned-fox', 'Ned Fox'],
+  ] as const) {
+    test(`п.2-3 "${key}" has no page: not in the sitemap, no link from any page`, async ({
+      page,
+      request,
+    }) => {
+      for (const path of [
+        `/en/book/${SLUG.book}`,
+        wikiUrl('en', SLUG.book),
+        entityUrl('en', SLUG.book, 'anna-lark'),
+        `/en/book/${SLUG.book}/summary`,
+      ]) {
+        const response = await page.goto(path);
+        expect(response?.status(), path).toBe(200);
+        await expect(entityLinks(page, key), path).toHaveCount(0);
+      }
+      await expect(page.locator('main').getByText(name)).toBeVisible();
+      // Тот же селектор на пересказе находит героя со страницей - иначе ноль выше ничего не значит.
+      await expect(entityLinks(page, 'tom-reed').first()).toBeAttached();
+
+      const xml = await worldSitemap(request, 'en');
+      expect(xml).toContain(`${entityUrl('en', SLUG.book, 'anna-lark')}</loc>`);
+      expect(xml).not.toContain(`${entityUrl('en', SLUG.book, key)}</loc>`);
+    });
+  }
+
+  test('п.2 the reader underlines the hero with a page and not the hero without one', async ({
+    page,
+  }) => {
+    await page.goto(`/en/book/${SLUG.book}/read?chapter=1`);
+    await expect(page.locator('[data-world-key="anna-lark"]').first()).toBeAttached();
+    await expect(page.getByText('Lou Grey sang in the yard.')).toBeVisible();
+    await expect(page.locator('[data-world-key="lou-grey"]')).toHaveCount(0);
+  });
+
+  test('п.4 isIndexable=false: noindex, follow, out of the sitemap, still linked', async ({
+    page,
+    request,
+  }) => {
+    await page.goto(entityUrl('en', SLUG.book, 'mira-vale'));
+    const content = (await robots(page)).join(',');
+    expect(content).toContain('noindex');
+    expect(content).toContain('follow');
+    expect(content).not.toContain('nofollow');
+
+    const xml = await worldSitemap(request, 'en');
+    expect(xml).not.toContain(`${entityUrl('en', SLUG.book, 'mira-vale')}</loc>`);
+    await page.goto(wikiUrl('en', SLUG.book));
+    await expect(entityLinks(page, 'mira-vale').first()).toBeAttached();
+  });
+
+  test('п.5 two languages: hreflang equals the sitemap entry, the switcher offers EN and RU', async ({
+    page,
+    request,
+  }) => {
+    const url = entityUrl('en', SLUG.book, 'anna-lark');
+    await page.goto(url);
+    const onPage = await page
+      .locator('link[rel="alternate"][hreflang]')
+      .evaluateAll((links) =>
+        links.map((link) => [
+          link.getAttribute('hreflang') ?? '',
+          new URL(link.getAttribute('href') ?? '', 'http://x').pathname,
+        ])
+      );
+    expect(onPage.map(([hreflang]) => hreflang).sort()).toEqual(['en', 'ru', 'x-default']);
+
+    const xml = await worldSitemap(request, 'en');
+    const entry = xml
+      .split('<url>')
+      .find((block) => new RegExp(`<loc>[^<]*${url}</loc>`).test(block));
+    expect(entry, `${url} нет в карте сайта`).toBeTruthy();
+    const inSitemap = [...entry!.matchAll(/hreflang="([^"]+)"[^>]*href="([^"]+)"/g)].map((m) => [
+      m[1],
+      new URL(m[2], 'http://x').pathname,
+    ]);
+    expect(inSitemap.length, 'в записи карты нет hreflang').toBeGreaterThan(0);
+    expect([...inSitemap].sort()).toEqual([...onPage].sort());
+
+    // Клик до гидрации переключателя пропадает: повторяем, пока список не откроется. Кнопка -
+    // переключатель, поэтому открытый список (`aria-expanded`) повторным кликом не трогаем.
+    const options = page.locator('header [role="listbox"] [role="option"]');
+    const switcher = page.locator('header button[aria-haspopup="listbox"]').first();
+    await expect(async () => {
+      if ((await switcher.getAttribute('aria-expanded')) !== 'true') {
+        await switcher.click({ timeout: 1000 });
+      }
+      await expect(options.first()).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 15_000 });
+    expect((await options.allInnerTexts()).map((text) => text.trim()).sort()).toEqual(['EN', 'RU']);
+  });
+
+  test('п.6 no public entity: no "Book world" link on the book page', async ({ page }) => {
+    await page.goto(`/en/book/${SLUG.hidden}`);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.locator('a[href$="/wiki"]')).toHaveCount(0);
+    // Тот же селектор на книге с миром ссылку находит - иначе ноль выше ничего не значит.
+    await page.goto(`/en/book/${SLUG.book}`);
+    await expect(page.locator('a[href$="/wiki"]').first()).toBeAttached();
+  });
+
+  // Версия без глав (решение арбитра `F08 | F08-15` В1): без глав нет присутствия, значит нет ядра
+  // (§3) - ни общей страницы, ни страницы героя, ни кнопки, ни строки в карте. Что герой в этой книге
+  // есть (видим и прочитан, ядра нет только из-за глав), держит `books/test/seed-dataset.e2e-spec.ts` (F08-15).
+  test('version without chapters: no world, no hero page, no link, not in the sitemap', async ({
+    page,
+    request,
+  }) => {
+    expect((await page.goto(wikiUrl('en', SLUG.noChapters)))?.status()).toBe(404);
+    expect((await page.goto(entityUrl('en', SLUG.noChapters, 'anna-lark')))?.status()).toBe(404);
+    expect((await page.goto(`/en/book/${SLUG.noChapters}`))?.status()).toBe(200);
+    // Только ссылки мира этой книги: внешняя ссылка на Википедию тоже несёт `/wiki/`.
+    await expect(page.locator(`a[href*="/book/${SLUG.noChapters}/wiki"]`)).toHaveCount(0);
+    expect(await worldSitemap(request, 'en')).not.toContain(`/book/${SLUG.noChapters}/`);
+  });
+
+  // п.7: присутствие сверяется с текстом глав, а не с литералами сида (их держит
+  // `books/test/seed-dataset.e2e-spec.ts`): клетка закрашена ровно в главах, где стоит имя.
+  // Формы имени у этих героев сида - только полное имя (`aliases` пусты), поэтому поиск полного имени
+  // и есть поиск по формам.
+  test('п.7 presence equals a search of the name in the chapter text, three heroes', async ({
+    page,
+    request,
+  }) => {
+    const texts = await chapterSources(request, SLUG.book);
+    expect([...texts.keys()]).toEqual([1, 2, 3]);
+    for (const [key, name] of [
+      ['anna-lark', 'Anna Lark'],
+      ['tom-reed', 'Tom Reed'],
+      ['mira-vale', 'Mira Vale'],
+    ] as const) {
+      const expected = [...texts].filter(([, text]) => text.includes(name)).map(([n]) => n);
+      expect(expected.length, name).toBeGreaterThan(0);
+      await page.goto(entityUrl('en', SLUG.book, key));
+      expect(await presenceChapters(page), key).toEqual(expected);
+    }
+  });
+
+  // п.8: ссылки ставятся при показе по списку страниц мира: первое упоминание - ссылка, второе,
+  // в цитате и в заголовке - нет; герой без страницы в том же тексте - без ссылки (В4).
+  test('п.8 summary: first mention links, the second, the quote and the heading do not', async ({
+    page,
+  }) => {
+    await page.goto(`/en/book/${SLUG.book}/summary`);
+    const heading = page.getByRole('heading', { name: 'Anna Lark and the old map' });
+    await expect(heading).toBeVisible();
+    await expect(heading.locator('a')).toHaveCount(0);
+
+    const paragraph = page.locator('main p', { hasText: 'opens the old map at dawn' });
+    await expect(paragraph.locator('a')).toHaveCount(1);
+    await expect(paragraph.getByRole('link', { name: 'Anna Lark', exact: true })).toHaveAttribute(
+      'href',
+      entityUrl('en', SLUG.book, 'anna-lark')
+    );
+    await expect(paragraph).toContainText('by noon Anna Lark knows');
+
+    // Цитата - первое упоминание Тома (сид): ссылка на него встаёт только в абзаце после неё.
+    const quote = page.locator('main blockquote', {
+      hasText: 'Tom Reed said the lamp would hold.',
+    });
+    await expect(quote).toBeVisible();
+    await expect(quote.locator('a')).toHaveCount(0);
+
+    await expect(
+      page.locator('main p', { hasText: 'Tom Reed watches from the door' }).getByRole('link', {
+        name: 'Tom Reed',
+        exact: true,
+      })
+    ).toHaveAttribute('href', entityUrl('en', SLUG.book, 'tom-reed'));
+    for (const text of ['Lou Grey sings in the yard', 'Ned Fox keeps the keys']) {
+      await expect(page.locator('main p', { hasText: text }).locator('a'), text).toHaveCount(0);
+    }
+  });
+
+  // п.11: текст всех блоков - в ответе сервера, без JS; этап последней трети - под спойлер-островом,
+  // но тоже в HTML (§1 п.6).
+  test('п.11 text of every block of the full hero is in the server HTML', async ({ request }) => {
+    // Сверка по тексту без тегов: «глава N» внутри текста - ссылка (перелинковка F08-5).
+    const html = (
+      await (await request.get(entityUrl('en', SLUG.book, 'anna-lark'))).text()
+    ).replace(/<[^>]*>/g, '');
+    for (const text of [
+      'A young mapmaker who leads the crossing.',
+      'Tall, with ink on her fingers.',
+      'Steady and curious; keeps her word.',
+      'She reads the signs of the flood.',
+      'She closes the map.',
+      'The map in chapter 1.',
+      'Friend and fellow traveller',
+      'Anna Lark closed the map for the last time.',
+      'What it shows.',
+      'Service text: critics read her as a figure of foresight.',
+      'Service text: no known prototype.',
+      'Service text: the crossing happens at night.',
+      'Service source',
+      'The mapmaker who leads the crossing.',
+    ]) {
+      expect(html, text).toContain(text);
+    }
+  });
+
+  for (const [key, text] of [
+    [PAIR, 'The mapmaker and the lamplighter who cross the river together.'],
+    ['salt-quay', 'The harbour where the boats wait for the river.'],
+    ['brass-compass', 'The compass Anna Lark carries across the river.'],
+    ['high-water', 'The yearly flood the town waits for.'],
+    ['night-crossing', 'Anna Lark leads the town over the bridge.'],
+  ] as const) {
+    test(`п.11 "${key}": "In brief" is in the server HTML`, async ({ request }) => {
+      const response = await request.get(entityUrl('en', SLUG.book, key));
+      expect(response.status()).toBe(200);
+      expect(await response.text()).toContain(text);
+    });
+  }
+
+  // п.13: не больше 12 цитат, каждая стоит дословно в тексте своей главы (глава - по ссылке цитаты).
+  test('п.13 quotes: at most 12, each found word for word in its chapter', async ({
+    page,
+    request,
+  }) => {
+    await page.goto(entityUrl('en', SLUG.book, 'anna-lark'));
+    // Кавычки “…” ставит сама карточка (`QuotesBlock`) - снимается ровно эта пара, текст цитаты
+    // сравнивается с исходником главы как есть.
+    const quotes = await page.locator('#quotes blockquote').evaluateAll((cards) =>
+      cards.map((card) => ({
+        text: (card.querySelector('p')?.textContent ?? '').replace(/^“(.*)”$/s, '$1'),
+        chapter: Number(
+          new URL(
+            card.querySelector('a[href*="chapter="]')?.getAttribute('href') ?? '',
+            'http://x'
+          ).searchParams.get('chapter')
+        ),
+      }))
+    );
+    expect(quotes.length).toBeGreaterThanOrEqual(3);
+    expect(quotes.length).toBeLessThanOrEqual(12);
+    const sources = await chapterSources(request, SLUG.book);
+    for (const quote of quotes) {
+      expect(sources.get(quote.chapter) ?? '', quote.text).toContain(quote.text);
+    }
+  });
+
+  // Номер главы не равен её месту (главы 1-4, 6-26): подпись, клетки и карточка читалки идут по номеру
+  // (`F08 | F08-14` Р5 п.10).
+  test('long book: presence caption and cells follow chapter numbers, not positions', async ({
+    page,
+  }) => {
+    await page.goto(entityUrl('en', SLUG.long, 'kit-moss'));
+    await expect(page.locator('#presence ol > li')).toHaveCount(25);
+    await expect(page.locator('#presence')).toContainText('Chapters: 1–4, 6–12, 14–26');
+    const chapters = await presenceChapters(page);
+    expect(chapters).toHaveLength(24);
+    expect(chapters).not.toContain(5);
+    expect(chapters).not.toContain(13);
+    expect(chapters).toContain(6);
+  });
+
+  test('long book: the reader card names the chapter by its number', async ({ page }) => {
+    await page.goto(`/en/book/${SLUG.long}/read?chapter=6`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Chapter 6');
+    // Карточка вешается после гидрации: клик по ещё не живой разметке повторяется; открытую карточку
+    // (она закрывает имя) повторным кликом не трогаем.
+    const dialog = page.getByRole('dialog');
+    await expect(async () => {
+      if (!(await dialog.isVisible())) {
+        await page.locator('[data-world-key="kit-moss"]').first().click({ timeout: 1000 });
+      }
+      await expect(dialog).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 15_000 });
+    await expect(dialog).toContainText('What we know up to chapter 6');
+  });
+});
+
+test.describe('Book world: acceptance at phone width (F08-15, §19 п.10)', () => {
+  test.use({ viewport: { width: 375, height: 800 } });
+
+  test('the presence strip wraps into several rows without horizontal scroll', async ({ page }) => {
+    await page.goto(entityUrl('en', SLUG.long, 'kit-moss'));
+    await expect(page.locator('#presence ol > li')).toHaveCount(25);
+    const tops = await page
+      .locator('#presence ol > li')
+      .evaluateAll((cells) => [
+        ...new Set(cells.map((c) => Math.round(c.getBoundingClientRect().top))),
+      ]);
+    expect(tops.length).toBeGreaterThan(1);
+    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+  });
+
+  // Предмет, понятие и событие на 375 px (§19 п.10) проверяет блок F08-13c выше - тем же
+  // `horizontalOverflow` вместе с h1 и содержимым (решение арбитра `F08 | F08-15` Г3).
 });
