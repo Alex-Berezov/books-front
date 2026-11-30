@@ -778,3 +778,19 @@ export type {
   WorldWriteValue,
   WorldWriteVerdict,
 } from './world-write';
+
+// SEO core (F09-1): admin SEO tab
+export type {
+  AddSeoKeywordRequest,
+  BulkSeoKeywordsRequest,
+  SeoBulkResult,
+  SeoCore,
+  SeoCoreSection,
+  SeoIntent,
+  SeoKeyword,
+  SeoKeywordEntity,
+  SeoKeywordOrigin,
+  SeoTarget,
+  SeoVolumeTier,
+  UpdateSeoKeywordRequest,
+} from './seo-core';
