@@ -2,10 +2,15 @@
  * SEO-ядро версии (F09-1) — `admin/versions/:id/seo-core[...]` и `admin/seo-keywords/:id`.
  * Зеркало `books/src/modules/seo-core/dto/*.ts` (решения арбитра `F09 | F09-1`): поля статуса
  * нет — решение редактора держит `editorLocked`; исключение — раздел `excluded` с причиной.
- * Вкладка «SEO» — пачка `F09-2`.
+ * Вкладка «SEO» — пачка `F09-2`. Ход «Build SEO core» (`F09-3`) —
+ * `admin/versions/:id/drafts/seo_core_write[/estimate]`, зеркало
+ * `books/src/modules/translation/dto/seo-core-write-response.dto.ts`; типы хода — здесь же,
+ * второго файла нет (решение арбитра `F09 | F09-3` Q9).
  */
 
 import type { ISODate } from './common';
+import type { ContentDraftStatus } from './content-draft';
+import type { LlmMoney, LlmOperation } from './llm';
 
 /** Раздел ядра в порядке `product.md` §1. */
 export type SeoTarget =
@@ -55,6 +60,8 @@ export interface SeoKeyword {
   gscClicks: number | null;
   gscPosition: number | null;
   editorLocked: boolean;
+  /** Запрос про героя без публичной страницы (`F09-3`): сущности нет или она скрыта; раздел `world`. */
+  noPage: boolean;
 }
 
 export interface SeoCoreSection {
@@ -92,4 +99,43 @@ export interface BulkSeoKeywordsRequest extends UpdateSeoKeywordRequest {
 
 export interface SeoBulkResult {
   updated: number;
+}
+
+/** Оценка хода «Build SEO core» до старта. */
+export interface SeoCoreWriteEstimate {
+  /** Сколько запросов уйдёт в разметку сверху: затравка, до 300 от модели, незакреплённые строки. */
+  queries: number;
+  /** Вызовов разметки (пакеты по 100). */
+  batches: number;
+  stageUsd: LlmMoney;
+  suggestedLimitUsd: LlmMoney;
+}
+
+export type SeoCoreWriteStepName = 'seed' | 'expand' | 'clean' | 'volume' | 'classify' | 'write';
+
+export interface SeoCoreWriteStep {
+  name: SeoCoreWriteStepName;
+  /** `skipped` — частота: провайдера нет, группу даёт разметка моделью. */
+  status: 'pending' | 'done' | 'skipped';
+  count: number | null;
+}
+
+/** Ход «Build SEO core»: шаги, пакеты разметки, траты; ядро — `GET .../seo-core`. */
+export interface SeoCoreWrite {
+  id: string;
+  bookVersionId: string;
+  status: ContentDraftStatus;
+  language: string;
+  failedReason: string | null;
+  operation: LlmOperation;
+  steps: SeoCoreWriteStep[];
+  batches: number;
+  batchesDone: number;
+  costUsd: LlmMoney;
+  createdAt: ISODate;
+  updatedAt: ISODate;
+}
+
+export interface SeoCoreWriteState {
+  draft: SeoCoreWrite | null;
 }

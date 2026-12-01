@@ -8,8 +8,8 @@ import {
 
 describe('llm-stages', () => {
   it('каждому этапу настроек — название без подчёркиваний и пояснение', () => {
-    // 23 этапа реестра бэкенда на 21.11.2026 (`*_STAGE` в модулях перевода, `T187`; +4 хода мира F08-4a, +1 страница пары F08-8e).
-    expect(Object.keys(LLM_STAGE_LABELS)).toHaveLength(23);
+    // 25 этапов реестра бэкенда на 01.12.2026 (`*_STAGE` в модулях перевода, `T187`; +4 хода мира F08-4a, +1 страница пары F08-8e, +2 хода SEO-ядра F09-3).
+    expect(Object.keys(LLM_STAGE_LABELS)).toHaveLength(25);
     for (const [stage, label] of Object.entries(LLM_STAGE_LABELS)) {
       expect(label.title, stage).not.toContain('_');
       expect(label.title, stage).not.toBe(stage);
@@ -33,6 +33,13 @@ describe('llm-stages', () => {
     });
     // Шаги хода на экране считаются с 1: «шаг 0» в пояснении сбивал бы с «Step 1» панели.
     expect(llmStageLabel('world_select').description).not.toMatch(/шаг 0/);
+  });
+
+  it('этапы хода «Build SEO core» (`SEO_CORE_WRITE_STAGE_DEFINITIONS` бэкенда, F09-3) подписаны по-русски', () => {
+    expect(hasLlmStageLabel('seo_core_expand')).toBe(true);
+    expect(hasLlmStageLabel('seo_core_classify')).toBe(true);
+    expect(llmStageLabel('seo_core_expand').title).toBe('SEO: расширение ядра');
+    expect(llmStageLabel('seo_core_classify').title).toBe('SEO: разметка запросов');
   });
 
   it('этап без подписи — техническое имя без пояснения, и для имени из прототипа тоже', () => {

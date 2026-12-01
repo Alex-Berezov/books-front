@@ -241,7 +241,9 @@ const EditBookVersionPage: FC = () => {
                 lang={lang}
               />
             }
-            seoContent={<SeoTab versionId={versionId} isEditor={isEditor} />}
+            seoContent={
+              <SeoTab versionId={versionId} isEditor={isEditor} isAdmin={isAdmin} lang={lang} />
+            }
           />
         </div>
 

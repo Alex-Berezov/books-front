@@ -4,7 +4,9 @@ import {
   bulkUpdateSeoKeywords,
   downloadSeoCoreCsv,
   getSeoCore,
-  seedSeoCore,
+  getSeoCoreWrite,
+  getSeoCoreWriteEstimate,
+  startSeoCoreWrite,
   updateSeoKeyword,
 } from '@/api/endpoints/admin/seoCore';
 
@@ -47,10 +49,16 @@ describe('seoCore endpoints', () => {
     });
   });
 
-  it('seeds the core with POST on the version, empty body', async () => {
-    await seedSeoCore('v1');
-    expect(http.post).toHaveBeenCalledTimes(1);
-    expect(http.post).toHaveBeenCalledWith('/admin/versions/v1/seo-core/seed', {});
+  // F09-3: ручки затравки нет; ход «Build SEO core» — по образцу соседних ходов (Q1).
+  it('the SEO core run: estimate, state and start under drafts/seo_core_write', async () => {
+    await getSeoCoreWriteEstimate('v/1');
+    expect(http.get).toHaveBeenCalledWith('/admin/versions/v%2F1/drafts/seo_core_write/estimate');
+    await getSeoCoreWrite('v1');
+    expect(http.get).toHaveBeenLastCalledWith('/admin/versions/v1/drafts/seo_core_write');
+    await startSeoCoreWrite('v1', { limitUsd: '1' });
+    expect(http.post).toHaveBeenCalledWith('/admin/versions/v1/drafts/seo_core_write', {
+      limitUsd: '1',
+    });
   });
 
   it('moves one keyword with PATCH on the keyword path', async () => {

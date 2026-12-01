@@ -12,6 +12,7 @@ import { ApiError } from '@/types/api';
 import type {
   AnalysisWriteEstimate,
   ContentDraftAcceptAll,
+  ContentDraftDiscardRun,
   ContentDraftRun,
 } from '@/types/api-schema';
 
@@ -113,6 +114,17 @@ describe('contentDraftKindOf', () => {
     expect(contentDraftKindOf(as({ id: 'd1', items: [], steps: [], candidates: [] }))).toBe(
       'world_write'
     );
+  });
+
+  // Решение `F09 | F09-3 круг 1` R2: ход SEO (ответ «Discard run») узнаётся по `batchesDone` раньше
+  // `steps` — иначе он ушёл бы в ход анализа; ход анализа остаётся ходом анализа.
+  it('the SEO core run is told by batchesDone before steps', () => {
+    expect(
+      contentDraftKindOf(
+        as({ id: 'd1', steps: [], batches: 0, batchesDone: 0 }) as unknown as ContentDraftDiscardRun
+      )
+    ).toBe('seo_core_write');
+    expect(contentDraftKindOf(as({ id: 'd1', items: [], steps: [] }))).toBe('analysis_write');
   });
 
   it('a world run before the choice of characters (candidates: null) is still a world run', () => {

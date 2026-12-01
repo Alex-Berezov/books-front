@@ -5958,6 +5958,48 @@
     ]
   },
   {
+    "route": "GET /admin/versions/{id}/drafts/seo_core_write",
+    "hasResponseSchema": true,
+    "fields": [
+      "draft",
+      "draft.batches",
+      "draft.batchesDone",
+      "draft.bookVersionId",
+      "draft.costUsd",
+      "draft.createdAt",
+      "draft.failedReason",
+      "draft.id",
+      "draft.language",
+      "draft.operation",
+      "draft.operation.bookVersionId",
+      "draft.operation.createdAt",
+      "draft.operation.id",
+      "draft.operation.kind",
+      "draft.operation.limitUsd",
+      "draft.operation.pauseReason",
+      "draft.operation.reservedUsd",
+      "draft.operation.spentUsd",
+      "draft.operation.status",
+      "draft.operation.updatedAt",
+      "draft.status",
+      "draft.steps",
+      "draft.steps[].count",
+      "draft.steps[].name",
+      "draft.steps[].status",
+      "draft.updatedAt"
+    ]
+  },
+  {
+    "route": "GET /admin/versions/{id}/drafts/seo_core_write/estimate",
+    "hasResponseSchema": true,
+    "fields": [
+      "batches",
+      "queries",
+      "stageUsd",
+      "suggestedLimitUsd"
+    ]
+  },
+  {
     "route": "GET /admin/versions/{id}/drafts/summary_write",
     "hasResponseSchema": true,
     "fields": [
@@ -7454,6 +7496,7 @@
       "sections[].keywords[].gscPosition",
       "sections[].keywords[].id",
       "sections[].keywords[].intent",
+      "sections[].keywords[].noPage",
       "sections[].keywords[].origin",
       "sections[].keywords[].phrase",
       "sections[].keywords[].target",
@@ -9236,6 +9279,7 @@
       "gscPosition",
       "id",
       "intent",
+      "noPage",
       "origin",
       "phrase",
       "target",
@@ -10317,6 +10361,8 @@
     "route": "POST /admin/content-drafts/{id}/discard-run",
     "hasResponseSchema": true,
     "fields": [
+      "batches",
+      "batchesDone",
       "bookVersionId",
       "candidates",
       "candidates[].aliases",
@@ -10324,6 +10370,7 @@
       "candidates[].key",
       "candidates[].name",
       "chapterChanges",
+      "costUsd",
       "createdAt",
       "droppedQuotes",
       "droppedQuotes[].chapter",
@@ -10421,6 +10468,7 @@
       "stepsTotal",
       "steps[].attempt",
       "steps[].authorModel",
+      "steps[].count",
       "steps[].dropped",
       "steps[].dropped[].code",
       "steps[].dropped[].note",
@@ -10428,6 +10476,7 @@
       "steps[].failedReason",
       "steps[].key",
       "steps[].kind",
+      "steps[].name",
       "steps[].outcome",
       "steps[].remarks",
       "steps[].remarks[].by",
@@ -10438,6 +10487,7 @@
       "steps[].review.kind",
       "steps[].review.model",
       "steps[].source",
+      "steps[].status",
       "steps[].step",
       "steps[].verdict",
       "terms",
@@ -15959,6 +16009,37 @@
     ]
   },
   {
+    "route": "POST /admin/versions/{id}/drafts/seo_core_write",
+    "hasResponseSchema": true,
+    "fields": [
+      "batches",
+      "batchesDone",
+      "bookVersionId",
+      "costUsd",
+      "createdAt",
+      "failedReason",
+      "id",
+      "language",
+      "operation",
+      "operation.bookVersionId",
+      "operation.createdAt",
+      "operation.id",
+      "operation.kind",
+      "operation.limitUsd",
+      "operation.pauseReason",
+      "operation.reservedUsd",
+      "operation.spentUsd",
+      "operation.status",
+      "operation.updatedAt",
+      "status",
+      "steps",
+      "steps[].count",
+      "steps[].name",
+      "steps[].status",
+      "updatedAt"
+    ]
+  },
+  {
     "route": "POST /admin/versions/{id}/drafts/summary_write",
     "hasResponseSchema": true,
     "fields": [
@@ -16253,6 +16334,7 @@
       "gscPosition",
       "id",
       "intent",
+      "noPage",
       "origin",
       "phrase",
       "target",
@@ -16266,38 +16348,6 @@
     "hasResponseSchema": true,
     "fields": [
       "updated"
-    ]
-  },
-  {
-    "route": "POST /admin/versions/{id}/seo-core/seed",
-    "hasResponseSchema": true,
-    "fields": [
-      "builtAt",
-      "gscSyncedAt",
-      "lastCostUsd",
-      "sections",
-      "sections[].keywords",
-      "sections[].keywords[].editorLocked",
-      "sections[].keywords[].entity",
-      "sections[].keywords[].entity.id",
-      "sections[].keywords[].entity.key",
-      "sections[].keywords[].entity.name",
-      "sections[].keywords[].excludeReason",
-      "sections[].keywords[].gscClicks",
-      "sections[].keywords[].gscImpressions",
-      "sections[].keywords[].gscPosition",
-      "sections[].keywords[].id",
-      "sections[].keywords[].intent",
-      "sections[].keywords[].origin",
-      "sections[].keywords[].phrase",
-      "sections[].keywords[].target",
-      "sections[].keywords[].tier",
-      "sections[].keywords[].volume",
-      "sections[].keywords[].volumeCheckedAt",
-      "sections[].target",
-      "total",
-      "versionId",
-      "volumeSource"
     ]
   },
   {

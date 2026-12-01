@@ -26,6 +26,7 @@ const kw = (phrase: string, volume: number | null, tier: SeoKeyword['tier']): Se
   gscClicks: null,
   gscPosition: null,
   editorLocked: false,
+  noPage: false,
 });
 
 describe('frequencyLabel', () => {

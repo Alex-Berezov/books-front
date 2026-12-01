@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SeoTab } from '@/components/admin/books/SeoTab';
@@ -26,6 +28,7 @@ const kw = (id: string, phrase: string, volume: number | null = null): SeoKeywor
   gscClicks: null,
   gscPosition: null,
   editorLocked: false,
+  noPage: false,
 });
 
 const api = vi.hoisted(() => ({
@@ -37,8 +40,9 @@ const api = vi.hoisted(() => ({
   update: vi.fn(),
   bulk: vi.fn(),
   add: vi.fn(),
-  templates: vi.fn(),
   csv: vi.fn(),
+  run: undefined as unknown,
+  runReads: vi.fn(),
   coreReads: vi.fn(),
   worldError: null as Error | null,
   worldEntities: [] as { key: string; name: string }[],
@@ -67,7 +71,17 @@ vi.mock('@/api/hooks/useSeoCore', () => {
         refetch: api.coreRefetch,
       };
     },
-    useSeedSeoCore: () => idle(api.templates),
+    useSeoCoreWrite: (versionId: string, enabled: boolean) => {
+      api.runReads(versionId, enabled);
+      return { data: enabled ? api.run : undefined };
+    },
+    invalidateSeoCore: vi.fn(),
+    useSeoCoreWriteEstimate: () => ({ data: undefined, isFetching: false, isError: false }),
+    useSeoCoreWriteActions: () => ({
+      start: { mutate: vi.fn(), isPending: false, error: null },
+      resume: { mutate: vi.fn(), isPending: false, error: null },
+      discard: { mutate: vi.fn(), isPending: false, error: null },
+    }),
     useAddSeoKeyword: () => idle(api.add),
     useUpdateSeoKeyword: () => idle(api.update),
     useBulkUpdateSeoKeywords: () => idle(api.bulk),
@@ -90,6 +104,11 @@ const makeCore = (over: Partial<SeoCore> = {}): SeoCore => ({
   ...over,
 });
 
+/** Панель хода берёт клиент запросов: ход перечитывает ядро, когда станет готовым. */
+const withClient = ({ children }: { children: ReactNode }) => (
+  <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
+);
+
 const summaryText = () => screen.getByTestId('seo-summary').textContent ?? '';
 
 describe('SeoTab', () => {
@@ -102,7 +121,8 @@ describe('SeoTab', () => {
     api.update.mockReset().mockResolvedValue({});
     api.bulk.mockReset().mockResolvedValue({ updated: 2 });
     api.add.mockReset().mockResolvedValue({});
-    api.templates.mockReset().mockResolvedValue({});
+    api.run = { draft: null };
+    api.runReads.mockReset();
     api.csv.mockReset().mockResolvedValue(undefined);
     api.coreReads.mockReset();
     api.worldError = null;
@@ -114,28 +134,75 @@ describe('SeoTab', () => {
   });
 
   it('shows a stub and does not read the core for non-editors', () => {
-    render(<SeoTab versionId="v1" isEditor={false} />);
+    render(<SeoTab versionId="v1" isEditor={false} isAdmin={false} lang="en" />);
     expect(screen.getByText(/Editors only/)).toBeTruthy();
     expect(screen.queryByTestId('seo-summary')).toBeNull();
     expect(api.coreReads).not.toHaveBeenCalled();
   });
 
   it('does not read the core while the session is loading', () => {
-    render(<SeoTab versionId="v1" isEditor={null} />);
+    render(<SeoTab versionId="v1" isEditor={null} isAdmin={false} lang="en" />);
     expect(screen.queryByTestId('seo-summary')).toBeNull();
     expect(api.coreReads).not.toHaveBeenCalled();
   });
 
-  it('runs the template seed and the CSV export once per click', async () => {
-    render(<SeoTab versionId="v1" isEditor />);
-    fireEvent.click(screen.getByText('Seed from templates'));
-    await waitFor(() => expect(api.templates).toHaveBeenCalledTimes(1));
+  // F09-3, решение `F09 | F09-3` Q7: кнопки затравки больше нет — сборка только ходом.
+  it('has no template seed; runs the CSV export once per click', async () => {
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
+    expect(screen.queryByText('Seed from templates')).toBeNull();
     fireEvent.click(screen.getByText('Export CSV'));
     await waitFor(() => expect(api.csv).toHaveBeenCalledTimes(1));
   });
 
+  // F09-3, Q1: ход — только admin; контент-менеджер правит ядро, но хода не видит и его не читает.
+  it('shows «Build SEO core» to an admin only, and reads the run only for an admin', () => {
+    const { unmount } = render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
+    expect(screen.queryByText('Build SEO core')).toBeNull();
+    expect(api.runReads).toHaveBeenCalledWith('v1', false);
+    unmount();
+    render(<SeoTab versionId="v1" isEditor isAdmin lang="en" />, { wrapper: withClient });
+    expect(screen.getByText('Build SEO core')).toBeTruthy();
+    expect(api.runReads).toHaveBeenLastCalledWith('v1', true);
+  });
+
+  it('says «Building» in the header while the run is built', () => {
+    api.core = makeCore({ builtAt: '2026-11-30T10:00:00.000Z', volumeSource: 'estimate' });
+    api.run = {
+      draft: {
+        id: 'd1',
+        status: 'building',
+        operation: { id: 'op1', status: 'active', pauseReason: null },
+        steps: [
+          { name: 'seed', status: 'done', count: 10 },
+          { name: 'expand', status: 'pending', count: null },
+        ],
+        batches: 0,
+        batchesDone: 0,
+        costUsd: '0.00000000',
+      },
+    };
+    render(<SeoTab versionId="v1" isEditor isAdmin lang="en" />, { wrapper: withClient });
+    expect(summaryText()).toContain('State: Building.');
+    expect(screen.getByText('Build SEO core').closest('button')?.disabled).toBe(true);
+    expect(screen.getByText('Discard run')).toBeTruthy();
+  });
+
+  it('marks a character query without a page', () => {
+    api.core = makeCore({
+      total: 1,
+      sections: [
+        {
+          target: 'world',
+          keywords: [{ ...kw('k9', 'zakhar character'), target: 'world', noPage: true }],
+        },
+      ],
+    });
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
+    expect(screen.getByTestId('seo-row-k9').textContent).toContain('no page');
+  });
+
   it('clears the phrase after a successful manual add', async () => {
-    render(<SeoTab versionId="v1" isEditor />);
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     const input = screen.getByLabelText('New keyword phrase') as HTMLInputElement;
     fireEvent.change(input, { target: { value: '  natasha rostova  ' } });
     fireEvent.change(screen.getByLabelText('Add to section'), { target: { value: 'main_meta' } });
@@ -147,12 +214,12 @@ describe('SeoTab', () => {
 
   it('names the frequency source in words', () => {
     api.core = makeCore({ builtAt: '2026-11-30T10:00:00.000Z', volumeSource: 'estimate' });
-    render(<SeoTab versionId="v1" isEditor />);
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     expect(summaryText()).toContain('estimate (model)');
   });
 
   it('excludes one row straight from «Exclude…»', async () => {
-    render(<SeoTab versionId="v1" isEditor />);
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     fireEvent.click(screen.getByLabelText('Exclude tolstoy'));
     fireEvent.click(screen.getByText('Exclude'));
     await waitFor(() => expect(api.update).toHaveBeenCalledTimes(1));
@@ -174,7 +241,7 @@ describe('SeoTab', () => {
         },
       ],
     });
-    render(<SeoTab versionId="v1" isEditor />);
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     fireEvent.click(screen.getByLabelText('Move pierre bezukhov'));
     fireEvent.change(screen.getByLabelText('Move pierre bezukhov to'), {
       target: { value: 'world_entity' },
@@ -194,7 +261,7 @@ describe('SeoTab', () => {
 
   it('names a failed load of the world instead of an empty list, with a retry', () => {
     api.worldError = new Error('World down');
-    render(<SeoTab versionId="v1" isEditor />);
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     fireEvent.change(screen.getByLabelText('Add to section'), {
       target: { value: 'world_entity' },
     });
@@ -206,32 +273,32 @@ describe('SeoTab', () => {
 
   it('tells a template seed from a build in the header (tech.md §2)', () => {
     api.core = makeCore({ builtAt: '2026-11-30T10:00:00.000Z' });
-    const { unmount } = render(<SeoTab versionId="v1" isEditor />);
+    const { unmount } = render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     expect(summaryText()).toContain('Templates only');
     expect(summaryText()).not.toContain('Built');
     expect(summaryText()).toContain('none (no build yet)');
     unmount();
 
     api.core = makeCore({ builtAt: '2026-11-30T10:00:00.000Z', volumeSource: 'dataforseo' });
-    render(<SeoTab versionId="v1" isEditor />);
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     expect(summaryText()).toContain('Built');
     expect(summaryText()).toContain('DataForSEO');
   });
 
   it('says «Not built» for a core without builtAt', () => {
-    render(<SeoTab versionId="v1" isEditor />);
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     expect(summaryText()).toContain('Not built');
   });
 
   it('shows the rows in the order the server sent them, never re-sorted', () => {
     // Фикстура нарочно не в порядке «число перед оценкой»: вкладка порядок сервера не трогает.
-    render(<SeoTab versionId="v1" isEditor />);
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     const rows = screen.getAllByTestId(/^seo-row-/).map((r) => r.getAttribute('data-testid'));
     expect(rows).toEqual(['seo-row-k3', 'seo-row-k1', 'seo-row-k2']);
   });
 
   it('moves one keyword to a hero page through one PATCH with the entity', async () => {
-    render(<SeoTab versionId="v1" isEditor />);
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     fireEvent.click(screen.getByLabelText('Move tolstoy'));
     fireEvent.change(screen.getByLabelText('Move tolstoy to'), {
       target: { value: 'world_entity' },
@@ -246,7 +313,7 @@ describe('SeoTab', () => {
   });
 
   it('excludes one keyword with its own reason', async () => {
-    render(<SeoTab versionId="v1" isEditor />);
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     fireEvent.click(screen.getByLabelText('Move tolstoy'));
     fireEvent.change(screen.getByLabelText('Move tolstoy to'), { target: { value: 'excluded' } });
     fireEvent.change(screen.getByLabelText('Exclude reason'), { target: { value: 'piracy' } });
@@ -259,7 +326,7 @@ describe('SeoTab', () => {
   });
 
   it('excludes the selected rows in bulk with a reason', async () => {
-    render(<SeoTab versionId="v1" isEditor />);
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     fireEvent.click(screen.getByLabelText('Select tolstoy'));
     fireEvent.click(screen.getByLabelText('Select war and peace summary'));
     fireEvent.change(screen.getByLabelText('Move selected to'), { target: { value: 'excluded' } });
@@ -274,7 +341,7 @@ describe('SeoTab', () => {
   });
 
   it('drops rows hidden by a filter from the selection: a bulk action touches only what is seen', async () => {
-    render(<SeoTab versionId="v1" isEditor />);
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     fireEvent.click(screen.getByLabelText('Select tolstoy'));
     fireEvent.change(screen.getByLabelText('Section'), { target: { value: 'main_meta' } });
     expect(screen.queryByTestId('seo-bulk-bar')).toBeNull();
@@ -307,7 +374,7 @@ describe('SeoTab', () => {
     [false, 'Selected: 2'],
   ])('a row moved alone leaves the selection only on success (ok: %s)', async (ok, count) => {
     if (!ok) api.update.mockRejectedValue(new ApiError({ message: 'No', statusCode: 404 }));
-    render(<SeoTab versionId="v1" isEditor />);
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     fireEvent.click(screen.getByLabelText('Select tolstoy'));
     fireEvent.click(screen.getByLabelText('Select war and peace summary'));
     fireEvent.click(screen.getByLabelText('Exclude tolstoy'));
@@ -333,7 +400,7 @@ describe('SeoTab', () => {
         },
       ],
     });
-    render(<SeoTab versionId="v1" isEditor />);
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     fireEvent.click(screen.getByLabelText('Restore tolstoy torrent'));
     const restore = () => screen.getByText('Restore').closest('button');
     expect(restore()?.disabled).toBe(true);
@@ -382,7 +449,7 @@ describe('SeoTab', () => {
   };
 
   it('the bulk bar forgets the section and reason when the rows are unticked', () => {
-    render(<SeoTab versionId="v1" isEditor />);
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     fireEvent.click(screen.getByLabelText('Select tolstoy'));
     pickExcludedWithReason();
     fireEvent.click(screen.getByLabelText('Select tolstoy'));
@@ -392,7 +459,7 @@ describe('SeoTab', () => {
   });
 
   it('the bulk bar forgets the section and reason when a filter hides the selection', () => {
-    render(<SeoTab versionId="v1" isEditor />);
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     fireEvent.click(screen.getByLabelText('Select tolstoy'));
     pickExcludedWithReason();
     fireEvent.change(screen.getByLabelText('Section'), { target: { value: 'main_meta' } });
@@ -402,7 +469,7 @@ describe('SeoTab', () => {
   });
 
   it('the bulk bar forgets the section and reason when the only selected row is moved alone', async () => {
-    render(<SeoTab versionId="v1" isEditor />);
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     fireEvent.click(screen.getByLabelText('Select tolstoy'));
     pickExcludedWithReason();
     fireEvent.click(screen.getByLabelText('Exclude tolstoy'));
@@ -415,7 +482,7 @@ describe('SeoTab', () => {
   });
 
   it('drops a picked entity deleted meanwhile: no button for a choice not on screen', () => {
-    const { rerender } = render(<SeoTab versionId="v1" isEditor />);
+    const { rerender } = render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     const input = screen.getByLabelText('New keyword phrase');
     fireEvent.change(input, { target: { value: 'pierre bezukhov' } });
     fireEvent.change(screen.getByLabelText('Add to section'), {
@@ -426,7 +493,7 @@ describe('SeoTab', () => {
     expect(add()?.disabled).toBe(false);
     // Сущность удалили во вкладке World, список мира перечитан.
     api.worldEntities = [{ key: 'natasha', name: 'Natasha' }];
-    rerender(<SeoTab versionId="v1" isEditor />);
+    rerender(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     expect((screen.getByLabelText('Entity') as HTMLSelectElement).value).toBe('');
     expect(add()?.disabled).toBe(true);
     fireEvent.click(screen.getByText('Add keyword'));
@@ -444,7 +511,7 @@ describe('SeoTab', () => {
     'The SEO core of the version is full (5000 keywords)',
   ])('shows a 409 of a manual add as the server names it: %s', async (reason) => {
     api.add.mockRejectedValue(new ApiError({ message: reason, statusCode: 409 }));
-    render(<SeoTab versionId="v1" isEditor />);
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     const input = screen.getByLabelText('New keyword phrase') as HTMLInputElement;
     fireEvent.change(input, { target: { value: 'tolstoy' } });
     fireEvent.change(screen.getByLabelText('Add to section'), { target: { value: 'summary' } });
@@ -455,20 +522,20 @@ describe('SeoTab', () => {
     expect(input.value).toBe('tolstoy');
   });
 
-  it.each([
-    ['Seed from templates', 'templates'],
-    ['Export CSV', 'csv'],
-  ] as const)('shows a refusal of «%s» on the tab', async (button, key) => {
-    api[key].mockRejectedValue(new ApiError({ message: 'Forbidden here', statusCode: 403 }));
-    render(<SeoTab versionId="v1" isEditor />);
-    fireEvent.click(screen.getByText(button));
-    expect((await screen.findByRole('alert')).textContent).toBe('Forbidden here');
-    expect(api[key]).toHaveBeenCalledTimes(1);
-  });
+  it.each([['Export CSV', 'csv']] as const)(
+    'shows a refusal of «%s» on the tab',
+    async (button, key) => {
+      api[key].mockRejectedValue(new ApiError({ message: 'Forbidden here', statusCode: 403 }));
+      render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
+      fireEvent.click(screen.getByText(button));
+      expect((await screen.findByRole('alert')).textContent).toBe('Forbidden here');
+      expect(api[key]).toHaveBeenCalledTimes(1);
+    }
+  );
 
   it('shows a 409 of a move as the server names it', async () => {
     api.update.mockRejectedValue(new ApiError({ message: 'Changed meanwhile', statusCode: 409 }));
-    render(<SeoTab versionId="v1" isEditor />);
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     fireEvent.click(screen.getByLabelText('Move tolstoy'));
     fireEvent.change(screen.getByLabelText('Move tolstoy to'), { target: { value: 'analysis' } });
     fireEvent.click(screen.getByText('Move'));
@@ -479,7 +546,7 @@ describe('SeoTab', () => {
 
   it('leaves a 5xx to the global toast', async () => {
     api.update.mockRejectedValue(new ApiError({ message: 'Boom', statusCode: 500 }));
-    render(<SeoTab versionId="v1" isEditor />);
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     fireEvent.click(screen.getByLabelText('Move tolstoy'));
     fireEvent.change(screen.getByLabelText('Move tolstoy to'), { target: { value: 'analysis' } });
     fireEvent.click(screen.getByText('Move'));
@@ -489,13 +556,13 @@ describe('SeoTab', () => {
 
   it('keeps the lists when a re-read fails after the core was loaded', () => {
     api.coreError = new Error('Network down');
-    render(<SeoTab versionId="v1" isEditor />);
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     expect(screen.getByRole('alert').textContent).toContain('Could not reload');
     expect(screen.getByTestId('seo-row-k2')).toBeTruthy();
   });
 
   it('limits the inputs to the server limits', () => {
-    render(<SeoTab versionId="v1" isEditor />);
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     expect((screen.getByLabelText('New keyword phrase') as HTMLInputElement).maxLength).toBe(200);
     fireEvent.click(screen.getByLabelText('Select tolstoy'));
     fireEvent.change(screen.getByLabelText('Move selected to'), { target: { value: 'excluded' } });
@@ -503,7 +570,7 @@ describe('SeoTab', () => {
   });
 
   it('the bulk bar starts without a section: one click does not pin the selection anywhere', async () => {
-    render(<SeoTab versionId="v1" isEditor />);
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     fireEvent.click(screen.getByLabelText('Select tolstoy'));
     const move = () => screen.getByText('Move selected').closest('button');
     expect((screen.getByLabelText('Move selected to') as HTMLSelectElement).value).toBe('');
@@ -518,7 +585,7 @@ describe('SeoTab', () => {
   });
 
   it('the add form starts without a section and forgets it after a successful add', async () => {
-    render(<SeoTab versionId="v1" isEditor />);
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     const add = () => screen.getByText('Add keyword').closest('button');
     const section = () => screen.getByLabelText('Add to section') as HTMLSelectElement;
     fireEvent.change(screen.getByLabelText('New keyword phrase'), {
@@ -536,7 +603,7 @@ describe('SeoTab', () => {
   });
 
   it('adds a phrase straight to «Excluded» with its reason', async () => {
-    render(<SeoTab versionId="v1" isEditor />);
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     fireEvent.change(screen.getByLabelText('New keyword phrase'), {
       target: { value: 'tolstoy torrent' },
     });
@@ -552,7 +619,7 @@ describe('SeoTab', () => {
   });
 
   it('does not send a phrase without a letter or a digit, which the server refuses', () => {
-    render(<SeoTab versionId="v1" isEditor />);
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     fireEvent.change(screen.getByLabelText('New keyword phrase'), { target: { value: ' ?!... ' } });
     fireEvent.change(screen.getByLabelText('Add to section'), { target: { value: 'summary' } });
     expect(screen.getByText('Add keyword').closest('button')?.disabled).toBe(true);
@@ -562,7 +629,7 @@ describe('SeoTab', () => {
   });
 
   it('drops a picked entity when the world fails to reload: no button for a choice not on screen', () => {
-    const { rerender } = render(<SeoTab versionId="v1" isEditor />);
+    const { rerender } = render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     fireEvent.change(screen.getByLabelText('New keyword phrase'), {
       target: { value: 'pierre bezukhov' },
     });
@@ -573,10 +640,10 @@ describe('SeoTab', () => {
     const add = () => screen.getByText('Add keyword').closest('button');
     expect(add()?.disabled).toBe(false);
     api.worldError = new Error('World down');
-    rerender(<SeoTab versionId="v1" isEditor />);
+    rerender(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     expect(add()?.disabled).toBe(true);
     api.worldError = null;
-    rerender(<SeoTab versionId="v1" isEditor />);
+    rerender(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     expect((screen.getByLabelText('Entity') as HTMLSelectElement).value).toBe('');
     expect(add()?.disabled).toBe(true);
     fireEvent.click(screen.getByText('Add keyword'));
@@ -585,7 +652,7 @@ describe('SeoTab', () => {
 
   it('closes an open row form when its row leaves the section', () => {
     const full = makeCore();
-    const { rerender } = render(<SeoTab versionId="v1" isEditor />);
+    const { rerender } = render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     fireEvent.click(screen.getByLabelText('Move tolstoy'));
     expect(screen.getByLabelText('Move tolstoy to')).toBeTruthy();
     api.core = makeCore({
@@ -594,10 +661,10 @@ describe('SeoTab', () => {
         { target: 'summary', keywords: [kw('k1', 'war and peace summary')] },
       ],
     });
-    rerender(<SeoTab versionId="v1" isEditor />);
+    rerender(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     expect(screen.queryByTestId('seo-row-k2')).toBeNull();
     api.core = full;
-    rerender(<SeoTab versionId="v1" isEditor />);
+    rerender(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     expect(screen.getByTestId('seo-row-k2')).toBeTruthy();
     expect(screen.queryByLabelText('Move tolstoy to')).toBeNull();
   });
@@ -605,12 +672,12 @@ describe('SeoTab', () => {
   it('names a failed first load with a retry, and shows the retry in progress', () => {
     api.core = undefined;
     api.coreError = new Error('Network down');
-    const { rerender } = render(<SeoTab versionId="v1" isEditor />);
+    const { rerender } = render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     expect(screen.getByRole('alert').textContent).toContain('Network down');
     fireEvent.click(screen.getByText('Retry'));
     expect(api.coreRefetch).toHaveBeenCalledTimes(1);
     api.coreFetching = true;
-    rerender(<SeoTab versionId="v1" isEditor />);
+    rerender(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     expect(screen.queryByText('Retry')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
   });
@@ -623,14 +690,14 @@ describe('SeoTab', () => {
         { target: 'excluded', keywords: [] },
       ],
     });
-    render(<SeoTab versionId="v1" isEditor />);
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     expect(screen.getByText('Export CSV').closest('button')?.disabled).toBe(true);
     fireEvent.click(screen.getByText('Export CSV'));
     expect(api.csv).not.toHaveBeenCalled();
   });
 
   it('opens «Move…» of a row without a section: one click does not pin the row anywhere', async () => {
-    render(<SeoTab versionId="v1" isEditor />);
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     fireEvent.click(screen.getByLabelText('Move tolstoy'));
     const move = () => screen.getByText('Move').closest('button');
     expect((screen.getByLabelText('Move tolstoy to') as HTMLSelectElement).value).toBe('');
@@ -647,7 +714,7 @@ describe('SeoTab', () => {
   it('keeps the rows ticked while a bulk action ran: success drops only the rows sent', async () => {
     let finish: (value: unknown) => void = () => undefined;
     api.bulk.mockReturnValue(new Promise((resolve) => (finish = resolve)));
-    render(<SeoTab versionId="v1" isEditor />);
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     fireEvent.click(screen.getByLabelText('Select tolstoy'));
     fireEvent.change(screen.getByLabelText('Move selected to'), { target: { value: 'analysis' } });
     fireEvent.click(screen.getByText('Move selected'));
@@ -664,7 +731,7 @@ describe('SeoTab', () => {
 
   it('waits, not fails, while the first load has neither data nor an error (paused offline)', () => {
     api.core = undefined;
-    render(<SeoTab versionId="v1" isEditor />);
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByText(/Could not load/)).toBeNull();
   });
@@ -673,7 +740,7 @@ describe('SeoTab', () => {
     ['the add form', 'Add to section', false],
     ['the bulk bar', 'Move selected to', true],
   ] as const)('%s forgets the reason when the section leaves «Excluded»', (_name, label, bulk) => {
-    render(<SeoTab versionId="v1" isEditor />);
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     if (bulk) fireEvent.click(screen.getByLabelText('Select tolstoy'));
     fireEvent.change(screen.getByLabelText(label), { target: { value: 'excluded' } });
     fireEvent.change(screen.getByLabelText('Exclude reason'), { target: { value: 'piracy' } });
@@ -683,7 +750,7 @@ describe('SeoTab', () => {
   });
 
   it('a row move forgets the reason when the section leaves «Excluded»', () => {
-    render(<SeoTab versionId="v1" isEditor />);
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     fireEvent.click(screen.getByLabelText('Exclude tolstoy'));
     fireEvent.change(screen.getByLabelText('Exclude reason'), { target: { value: 'piracy' } });
     fireEvent.change(screen.getByLabelText('Move tolstoy to'), { target: { value: 'analysis' } });
@@ -694,16 +761,16 @@ describe('SeoTab', () => {
 
   it('hides the reload alert and its retry while the retry runs', () => {
     api.coreError = new Error('Network down');
-    const { rerender } = render(<SeoTab versionId="v1" isEditor />);
+    const { rerender } = render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     expect(screen.getByText(/Could not reload/)).toBeTruthy();
     api.coreFetching = true;
-    rerender(<SeoTab versionId="v1" isEditor />);
+    rerender(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     expect(screen.queryByText(/Could not reload/)).toBeNull();
     expect(screen.getByTestId('seo-row-k2')).toBeTruthy();
   });
 
   it('keeps one row form open on the tab: opening another closes the first', () => {
-    render(<SeoTab versionId="v1" isEditor />);
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     fireEvent.click(screen.getByLabelText('Move tolstoy'));
     expect(screen.getByLabelText('Move tolstoy to')).toBeTruthy();
     fireEvent.click(screen.getByLabelText('Exclude war and peace'));
@@ -717,16 +784,15 @@ describe('SeoTab', () => {
         { target: 'excluded', keywords: [{ ...kw('k5', 'torrent'), target: 'excluded' }] },
       ],
     });
-    render(<SeoTab versionId="v1" isEditor />);
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     expect(screen.getByLabelText('Restore torrent').textContent).toBe('Restore…');
     expect(screen.queryByLabelText('Move torrent')).toBeNull();
   });
 
   it('blocks every action while one is running: a second click sends nothing', () => {
     api.pending = true;
-    render(<SeoTab versionId="v1" isEditor />);
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     const button = (text: string) => screen.getByText(text).closest('button');
-    expect(button('Seed from templates')?.disabled).toBe(true);
     expect(button('Export CSV')?.disabled).toBe(true);
     expect((screen.getByLabelText('Move tolstoy') as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByLabelText('Exclude tolstoy') as HTMLButtonElement).disabled).toBe(true);
@@ -736,8 +802,8 @@ describe('SeoTab', () => {
     fireEvent.click(screen.getByLabelText('Select tolstoy'));
     fireEvent.change(screen.getByLabelText('Move selected to'), { target: { value: 'summary' } });
     expect(button('Move selected')?.disabled).toBe(true);
-    fireEvent.click(screen.getByText('Seed from templates'));
-    expect(api.templates).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('Export CSV'));
+    expect(api.csv).not.toHaveBeenCalled();
   });
 
   it('shows a section the front does not know yet by its value, not as «undefined»', () => {
@@ -750,7 +816,7 @@ describe('SeoTab', () => {
         },
       ],
     });
-    render(<SeoTab versionId="v1" isEditor />);
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     expect(summaryText()).toContain('future_target: 1');
     expect(summaryText()).not.toContain('undefined');
     expect(screen.getByTestId('seo-row-k8').textContent).toContain('future_origin');

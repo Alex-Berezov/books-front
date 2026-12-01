@@ -76,6 +76,14 @@ const SeoRow = memo(function SeoRow({
             pinned
           </span>
         )}
+        {k.noPage && (
+          <span
+            className={styles.badge}
+            title="No public page on the site: no world entity or it is hidden"
+          >
+            no page
+          </span>
+        )}
       </td>
       <td>{frequencyLabel(k)}</td>
       <td>{seoLabel(SEO_INTENT_LABELS, k.intent)}</td>

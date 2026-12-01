@@ -498,14 +498,17 @@ export {
   useCreateBookFromClearance,
 } from './useRightsIntakes';
 
-// SEO core tab (F09-2, admin and content manager)
+// SEO core tab (F09-2, admin and content manager); «Build SEO core» run (F09-3, admin)
 export {
   invalidateSeoCore,
   seoCoreQueryKeys,
+  seoCoreWriteRefetchInterval,
   useAddSeoKeyword,
   useBulkUpdateSeoKeywords,
   useDownloadSeoCoreCsv,
-  useSeedSeoCore,
   useSeoCore,
+  useSeoCoreWrite,
+  useSeoCoreWriteActions,
+  useSeoCoreWriteEstimate,
   useUpdateSeoKeyword,
 } from './useSeoCore';

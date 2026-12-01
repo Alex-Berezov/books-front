@@ -5,7 +5,6 @@ import {
   useAddSeoKeyword,
   useBulkUpdateSeoKeywords,
   useDownloadSeoCoreCsv,
-  useSeedSeoCore,
   useSeoCore,
   useUpdateSeoKeyword,
 } from '@/api/hooks';
@@ -24,7 +23,6 @@ import {
 /** State and actions of the «SEO» tab: one action at a time, the core is re-read after each. */
 export const useSeoTab = (versionId: string) => {
   const core = useSeoCore(versionId);
-  const templates = useSeedSeoCore(versionId);
   const add = useAddSeoKeyword(versionId);
   const update = useUpdateSeoKeyword(versionId);
   const bulk = useBulkUpdateSeoKeywords(versionId);
@@ -36,12 +34,7 @@ export const useSeoTab = (versionId: string) => {
   /** One row form open on the tab: opening another closes the first. */
   const [rowAction, setRowAction] = useState<SeoRowAction | null>(null);
 
-  const busy =
-    templates.isPending ||
-    add.isPending ||
-    update.isPending ||
-    bulk.isPending ||
-    download.isPending;
+  const busy = add.isPending || update.isPending || bulk.isPending || download.isPending;
 
   const data = core.data;
   const sections = useMemo(
@@ -126,7 +119,6 @@ export const useSeoTab = (versionId: string) => {
     rowAction,
     setRowAction,
     retryLoad: () => void core.refetch(),
-    applyTemplates: () => run(() => templates.mutateAsync()),
     exportCsv: () => run(() => download.mutateAsync()),
     addKeyword: (phrase: string, data: UpdateSeoKeywordRequest) =>
       run(() => add.mutateAsync({ phrase, ...data })),

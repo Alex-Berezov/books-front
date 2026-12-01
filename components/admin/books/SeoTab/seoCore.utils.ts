@@ -72,10 +72,16 @@ export const frequencyLabel = (keyword: SeoKeyword): string => {
 };
 
 /**
- * State of the core for the header (`tech.md` §2): `builtAt` is set by the template seed too;
- * an empty `volumeSource` after it tells the seed from a build.
+ * State of the core for the header (`tech.md` §2, `product.md` §5): a run being built — «Building»;
+ * a build (F09-3) sets `volumeSource`. `builtAt` without `volumeSource` is a core seeded by the
+ * template seed of F09-1 (the route is gone since F09-3, such cores may still exist).
  */
-export const coreStateLabel = (core: Pick<SeoCore, 'builtAt' | 'volumeSource'>): string => {
+export const coreStateLabel = (
+  core: Pick<SeoCore, 'builtAt' | 'volumeSource'>,
+  building = false
+): string => {
+  // Ход «Build SEO core» идёт (F09-3, `product.md` §5): «собирается» главнее прошлой сборки.
+  if (building) return 'Building';
   if (!core.builtAt) return 'Not built';
   const at = new Date(core.builtAt).toLocaleString();
   if (!core.volumeSource) return `Templates only (${at}), no build yet`;

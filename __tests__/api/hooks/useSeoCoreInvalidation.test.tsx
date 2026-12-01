@@ -12,7 +12,6 @@ import { seoCoreQueryKeys } from '@/api/hooks/useSeoCore';
 import {
   useAddSeoKeyword,
   useBulkUpdateSeoKeywords,
-  useSeedSeoCore,
   useSeoCore,
   useUpdateSeoKeyword,
 } from '@/api/hooks/useSeoCore';
@@ -30,7 +29,6 @@ const endpoints = vi.hoisted(() => ({
   updateSeoKeyword: vi.fn(),
   addSeoKeyword: vi.fn(),
   bulkUpdateSeoKeywords: vi.fn(),
-  seedSeoCore: vi.fn(),
   deleteBookWorldEntity: vi.fn(),
   saveBookWorld: vi.fn(),
   saveBookWorldEntity: vi.fn(),
@@ -41,7 +39,6 @@ vi.mock('@/api/endpoints/admin/seoCore', () => ({
   updateSeoKeyword: endpoints.updateSeoKeyword,
   addSeoKeyword: endpoints.addSeoKeyword,
   bulkUpdateSeoKeywords: endpoints.bulkUpdateSeoKeywords,
-  seedSeoCore: endpoints.seedSeoCore,
   downloadSeoCoreCsv: vi.fn(),
 }));
 
@@ -64,7 +61,6 @@ const useAll = () => ({
   update: useUpdateSeoKeyword('v1'),
   add: useAddSeoKeyword('v1'),
   bulk: useBulkUpdateSeoKeywords('v1'),
-  templates: useSeedSeoCore('v1'),
   deleteEntity: useDeleteBookWorldEntity(),
   saveWorld: useSaveBookWorld(),
   saveEntity: useSaveBookWorldEntity(),
@@ -97,12 +93,6 @@ const cases: [string, (h: Hooks) => Promise<unknown>, () => void][] = [
   ],
 ];
 
-const seedCase: (typeof cases)[number] = [
-  'template seed',
-  (h) => h.templates.mutateAsync(),
-  () => expect(endpoints.seedSeoCore).toHaveBeenCalledTimes(1),
-];
-
 describe('useSeoCore: re-read after every edit', () => {
   beforeEach(() => {
     for (const fn of Object.values(endpoints)) fn.mockReset();
@@ -119,46 +109,17 @@ describe('useSeoCore: re-read after every edit', () => {
     await waitFor(() => expect(endpoints.getSeoCore).toHaveBeenCalledTimes(2));
   });
 
-  it.each([...cases, seedCase])(
-    're-reads the core after a refused %s as well',
-    async (_name, run) => {
-      for (const fn of Object.values(endpoints)) {
-        if (fn !== endpoints.getSeoCore) {
-          fn.mockRejectedValue(new ApiError({ message: 'x', statusCode: 404 }));
-        }
+  it.each(cases)('re-reads the core after a refused %s as well', async (_name, run) => {
+    for (const fn of Object.values(endpoints)) {
+      if (fn !== endpoints.getSeoCore) {
+        fn.mockRejectedValue(new ApiError({ message: 'x', statusCode: 404 }));
       }
-      const { result } = await mount();
-      await act(async () => {
-        await run(result.current).catch(() => undefined);
-      });
-      await waitFor(() => expect(endpoints.getSeoCore).toHaveBeenCalledTimes(2));
     }
-  );
-
-  it('takes the core answered by a template seed into the cache without a second read', async () => {
-    const seeded = { versionId: 'v1', total: 7, sections: [] };
-    endpoints.seedSeoCore.mockResolvedValue(seeded);
     const { result } = await mount();
-    await act(() => result.current.templates.mutateAsync());
-    expect(endpoints.seedSeoCore).toHaveBeenCalledTimes(1);
-    await waitFor(() => expect(result.current.core.data).toEqual(seeded));
-    expect(endpoints.getSeoCore).toHaveBeenCalledTimes(1);
-  });
-
-  it('keeps the seeded core when a read started before the seed answers after it', async () => {
-    const seeded = { versionId: 'v1', total: 7, sections: [] };
-    endpoints.seedSeoCore.mockResolvedValue(seeded);
-    const { result } = await mount();
-    let answerOld: (value: unknown) => void = () => undefined;
-    endpoints.getSeoCore.mockReturnValueOnce(new Promise((resolve) => (answerOld = resolve)));
-    act(() => {
-      void result.current.core.refetch();
+    await act(async () => {
+      await run(result.current).catch(() => undefined);
     });
     await waitFor(() => expect(endpoints.getSeoCore).toHaveBeenCalledTimes(2));
-    await act(() => result.current.templates.mutateAsync());
-    await act(async () => answerOld({ versionId: 'v1', total: 0, sections: [] }));
-    expect(result.current.core.data).toEqual(seeded);
-    expect(endpoints.seedSeoCore).toHaveBeenCalledTimes(1);
   });
 
   it('re-reads the core after a world entity is deleted', async () => {

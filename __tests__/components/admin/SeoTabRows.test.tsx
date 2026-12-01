@@ -37,6 +37,7 @@ const kw = (id: string): SeoKeyword => ({
   gscClicks: null,
   gscPosition: null,
   editorLocked: false,
+  noPage: false,
 });
 
 const core: SeoCore = {
@@ -59,7 +60,7 @@ vi.mock('@/api/hooks/useSeoCore', () => ({
     error: null,
     refetch: vi.fn(),
   }),
-  useSeedSeoCore: () => mutation,
+  useSeoCoreWrite: () => ({ data: undefined }),
   useAddSeoKeyword: () => mutation,
   useUpdateSeoKeyword: () => mutation,
   useBulkUpdateSeoKeywords: () => mutation,
@@ -74,7 +75,7 @@ describe('SeoTab rows', () => {
   beforeEach(() => spy.frequency.mockReset());
 
   it('re-renders only the ticked row, not every row of the tab', () => {
-    render(<SeoTab versionId="v1" isEditor />);
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     expect(spy.frequency).toHaveBeenCalledTimes(4);
     spy.frequency.mockReset();
     fireEvent.click(screen.getByLabelText('Select phrase b'));

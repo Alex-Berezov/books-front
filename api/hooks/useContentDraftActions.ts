@@ -9,7 +9,12 @@
 import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { resumeLlmOperation } from '@/api/endpoints/admin/llm';
 import type { ApiError } from '@/types/api';
-import type { ContentDraftAcceptAll, ContentDraftRun, LlmOperation } from '@/types/api-schema';
+import type {
+  ContentDraftAcceptAll,
+  ContentDraftDiscardRun,
+  ContentDraftRun,
+  LlmOperation,
+} from '@/types/api-schema';
 import { CONTENT_DRAFT_LOCAL_CODES } from './draftKeys';
 import { useRebuildDossier } from './useRebuildDossier';
 
@@ -26,7 +31,7 @@ export interface ContentDraftActionsConfig<R, A extends object> {
   regenerate: (vars: DraftItemVars & { remark?: string }) => Promise<ContentDraftRun>;
   accept: (vars: DraftItemVars & A) => Promise<ContentDraftRun>;
   discardItem: (vars: DraftItemVars) => Promise<ContentDraftRun>;
-  discardRun: (id: string) => Promise<ContentDraftRun>;
+  discardRun: (id: string) => Promise<ContentDraftDiscardRun>;
   acceptAll: (id: string) => Promise<ContentDraftAcceptAll>;
   /** Ключ мутаций, которые пишут в поля вкладки («Accept», «Accept all», «Regenerate»). */
   writesKey?: QueryKey;
@@ -55,7 +60,7 @@ export const useContentDraftActions = <R, A extends object>(
     meta: CONTENT_DRAFT_LOCAL_CODES,
     onSettled: refresh,
   });
-  const discardRun = useMutation<ContentDraftRun, ApiError, string>({
+  const discardRun = useMutation<ContentDraftDiscardRun, ApiError, string>({
     mutationFn: (id) => config.discardRun(id),
     // Отбрасывание хода записанного не трогает.
     onSettled: refresh,

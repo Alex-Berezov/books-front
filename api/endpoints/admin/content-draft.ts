@@ -10,6 +10,7 @@ import type {
   AcceptSummaryItemRequest,
   ContentDraftAcceptAll,
   ContentDraftProposal,
+  ContentDraftDiscardRun,
   ContentDraftRun,
   RegenerateSummaryItemRequest,
 } from '@/types/api-schema';
@@ -64,8 +65,11 @@ export const discardContentDraftItem = async (
   );
 
 /** «Discard run»: строящийся отменяет свою операцию и перегенерации; записанное не трогается. */
-export const discardContentDraftRun = async (id: string): Promise<ContentDraftRun> =>
-  httpPostAuth<ContentDraftRun>(`/admin/content-drafts/${encodeURIComponent(id)}/discard-run`, {});
+export const discardContentDraftRun = async (id: string): Promise<ContentDraftDiscardRun> =>
+  httpPostAuth<ContentDraftDiscardRun>(
+    `/admin/content-drafts/${encodeURIComponent(id)}/discard-run`,
+    {}
+  );
 
 /** «Accept all»: предложения по одному; отказавшие по себе — в `skipped` (анализ, мир). */
 export const acceptAllContentDraftItems = async (id: string): Promise<ContentDraftAcceptAll> =>

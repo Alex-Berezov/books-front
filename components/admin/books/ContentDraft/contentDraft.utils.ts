@@ -10,7 +10,7 @@ import { ApiError } from '@/types/api';
 import type {
   CompareContextLine,
   ContentDraftAcceptAll,
-  ContentDraftRun,
+  ContentDraftDiscardRun,
   DossierContextLine,
   DossierEstimate,
   LlmMoney,
@@ -166,17 +166,32 @@ export const runStartLossText = <I extends { regenerating: boolean }>(
   return `This replaces the current run: ${parts.join(', ')}.`;
 };
 
-/** Вид хода в ответе общих ручек `content-drafts/:id/*` (форма по виду строки, `ContentDraftRun`). */
-export type ContentDraftKind = 'summary_write' | 'analysis_write' | 'world_write';
+/**
+ * Вид хода в ответе общих ручек `content-drafts/:id/*` (форма по виду строки). Ход «Build SEO core»
+ * (`seo_core_write`, F09-3) приходит только ответом «Discard run» (`ContentDraftDiscardRun`):
+ * предложений у него нет (решения арбитра `F09 | F09-3` Q9, `F09 | F09-3 круг 1` R2).
+ */
+export type ContentDraftKind =
+  | 'summary_write'
+  | 'analysis_write'
+  | 'world_write'
+  | 'seo_core_write';
 
 /**
- * Вид хода по форме ответа общей ручки — одно правило на все ходы: ход мира отличают `candidates`,
- * ход анализа — `steps` без `candidates`, остальное — ход пересказа.
+ * Вид хода по форме ответа общей ручки — одно правило на все ходы: ход SEO отличает `batchesDone`
+ * (проверка первой: у него тоже есть `steps`), ход мира — `candidates`, ход анализа — `steps` без
+ * `candidates`, остальное — ход пересказа.
  */
 export const contentDraftKindOf = (
-  run: ContentDraftRun | ContentDraftAcceptAll
+  run: ContentDraftDiscardRun | ContentDraftAcceptAll
 ): ContentDraftKind =>
-  'candidates' in run ? 'world_write' : 'steps' in run ? 'analysis_write' : 'summary_write';
+  'batchesDone' in run
+    ? 'seo_core_write'
+    : 'candidates' in run
+      ? 'world_write'
+      : 'steps' in run
+        ? 'analysis_write'
+        : 'summary_write';
 
 /**
  * Пропущенные пункты из тела 409 «не готов» (обрыв «Accept all», код `notReadyCode` своего хода);

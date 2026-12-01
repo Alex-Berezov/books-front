@@ -1,10 +1,12 @@
 'use client';
 
 import type { FC } from 'react';
+import { useSeoCoreWrite } from '@/api/hooks';
 import { Button } from '@/components/admin/common/Button';
 import { Spinner } from '@/components/admin/shared';
 import type { SeoTargetFilter, SeoTierFilter } from './seoCore.utils';
 import type { SeoTabProps } from './SeoTab.types';
+import type { SupportedLang } from '@/lib/i18n/lang';
 import { SeoAddForm } from './SeoAddForm';
 import { SeoBulkBar } from './SeoBulkBar';
 import {
@@ -15,15 +17,17 @@ import {
   seoLabel,
   volumeSourceLabel,
 } from './seoCore.utils';
+import { SeoCoreBuildPanel } from './SeoCoreBuildPanel';
 import { SeoSection } from './SeoSection';
 import styles from './SeoTab.module.scss';
 import { useSeoTab } from './useSeoTab';
 
 /**
  * Tab «SEO» (F09-2, `books-app-docs/features/F09-seo-core/product.md` §5): the semantic core of
- * the version by sections, move / exclude / restore, bulk actions, manual add, CSV export.
+ * the version by sections, move / exclude / restore, bulk actions, manual add, CSV export; the
+ * «Build SEO core» run for admins (F09-3).
  */
-export const SeoTab: FC<SeoTabProps> = ({ isEditor, versionId }) => {
+export const SeoTab: FC<SeoTabProps> = ({ isEditor, isAdmin, lang, versionId }) => {
   if (isEditor === null) {
     return (
       <div className={styles.container}>
@@ -40,12 +44,19 @@ export const SeoTab: FC<SeoTabProps> = ({ isEditor, versionId }) => {
       </div>
     );
   }
-  return <SeoTabContent versionId={versionId} />;
+  return <SeoTabContent versionId={versionId} isAdmin={isAdmin} lang={lang} />;
 };
 
-const SeoTabContent: FC<{ versionId: string }> = ({ versionId }) => {
+const SeoTabContent: FC<{ versionId: string; isAdmin: boolean; lang: SupportedLang }> = ({
+  versionId,
+  isAdmin,
+  lang,
+}) => {
   const tab = useSeoTab(versionId);
   const { core } = tab;
+  const build = useSeoCoreWrite(versionId, isAdmin);
+  // Отказ чтения хода — не «загрузка»: панель называет его и даёт повтор (ревью F09-3 круг 1).
+  const run = isAdmin ? (build.data ? build.data.draft : undefined) : null;
 
   // Полная заглушка — только без данных: отказ фонового перечитывания после правки не гасит
   // таблицу, выбор и фильтры, а идёт строкой над ней.
@@ -77,15 +88,6 @@ const SeoTabContent: FC<{ versionId: string }> = ({ versionId }) => {
           <Button
             type="button"
             variant="secondary"
-            disabled={tab.busy}
-            onClick={() => void tab.applyTemplates()}
-            title="Adds template keywords and re-places every unpinned keyword by the code rules; pinned keywords stay"
-          >
-            Seed from templates
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
             disabled={tab.busy || data.total === 0}
             onClick={() => void tab.exportCsv()}
           >
@@ -95,12 +97,22 @@ const SeoTabContent: FC<{ versionId: string }> = ({ versionId }) => {
       </div>
 
       <p className={styles.summary} data-testid="seo-summary">
-        State: {coreStateLabel(data)}. Frequency source: {volumeSourceLabel(data)}. Keywords:{' '}
-        {data.total}
+        State: {coreStateLabel(data, run?.status === 'building')}. Frequency source:{' '}
+        {volumeSourceLabel(data)}. Keywords: {data.total}
         {counts.length > 0 &&
           ` (${counts.map((s) => `${seoLabel(SEO_TARGET_LABELS, s.target)}: ${s.keywords.length}`).join('; ')})`}
         .
       </p>
+
+      {isAdmin && (
+        <SeoCoreBuildPanel
+          versionId={versionId}
+          lang={lang}
+          run={run}
+          loadError={build.isError ? build.error : null}
+          onRetry={() => void build.refetch()}
+        />
+      )}
 
       {core.error && !core.isFetching && (
         <div className={styles.error} role="alert">
@@ -165,7 +177,9 @@ const SeoTabContent: FC<{ versionId: string }> = ({ versionId }) => {
       />
 
       {data.total === 0 && (
-        <p className={styles.hint}>The core is empty: seed it from templates or add a keyword.</p>
+        <p className={styles.hint}>
+          The core is empty: {isAdmin ? 'build it or add a keyword' : 'add a keyword'}.
+        </p>
       )}
 
       {tab.sections.map((section) => (

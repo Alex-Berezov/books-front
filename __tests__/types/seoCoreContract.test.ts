@@ -115,6 +115,7 @@ const DTOS: Record<string, DtoShape> = {
       'gscPosition',
       'id',
       'intent',
+      'noPage',
       'origin',
       'phrase',
       'target',
@@ -131,6 +132,7 @@ const DTOS: Record<string, DtoShape> = {
       'gscPosition',
       'id',
       'intent',
+      'noPage',
       'origin',
       'phrase',
       'target',
@@ -230,6 +232,7 @@ describe('контракт SEO-ядра (F09-1)', () => {
       gscClicks: number | null;
       gscPosition: number | null;
       editorLocked: boolean;
+      noPage: boolean;
     }>();
     expectTypeOf<SeoBulkResult>().toEqualTypeOf<{ updated: number }>();
   });
