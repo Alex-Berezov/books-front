@@ -12,9 +12,7 @@
  *    are fetched, wrapped into an object URL and handed to the browser as a save dialog.
  */
 
-import { BACKEND_PROXY_REQUEST_HEADERS, backendProxyUrl } from '@/lib/http';
-import { httpPatchAuth, httpPostAuth, httpGetAuth, requireLiveSession } from '@/lib/http-client';
-import { ApiError } from '@/types/api';
+import { downloadAuthFile, httpPatchAuth, httpPostAuth, httpGetAuth } from '@/lib/http-client';
 import type {
   RightsFileDescriptor,
   RightsFileLimits,
@@ -76,58 +74,14 @@ export const supersedeRightsEvidence = (
     { requireAuth: true }
   );
 
-/** Extracts `filename="…"` from a Content-Disposition header. */
-const parseFileName = (header: string | null, fallback: string): string => {
-  if (!header) return fallback;
-  const match = /filename="?([^";]+)"?/i.exec(header);
-  return match?.[1]?.trim() || fallback;
-};
-
-/** Hands the fetched bytes to the browser as a download and releases the object URL. */
-const saveBlob = (blob: Blob, fileName: string): void => {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = fileName;
-  document.body.appendChild(anchor);
-  anchor.click();
-  document.body.removeChild(anchor);
-  URL.revokeObjectURL(url);
-};
-
 /**
- * Downloads a private rights file and saves it locally.
+ * Downloads a private rights file and saves it locally (`downloadAuthFile`).
  *
  * Errors keep the backend `code` (`REPORT_PDF_NOT_UPLOADED`, `RIGHTS_FILE_OBJECT_MISSING`, …)
  * so the UI can translate them instead of showing "Failed to fetch".
  */
-export const downloadRightsFile = async (endpoint: string, fallbackName: string): Promise<void> => {
-  // Без живой сессии — 401 до сети. Токен добавляет серверный прокси (`LEGACY-465`).
-  await requireLiveSession();
-
-  const response = await fetch(backendProxyUrl(endpoint), {
-    method: 'GET',
-    headers: BACKEND_PROXY_REQUEST_HEADERS,
-  });
-
-  if (!response.ok) {
-    let body: Record<string, unknown> = {};
-    try {
-      body = (await response.json()) as Record<string, unknown>;
-    } catch {
-      // Non-JSON error body — the status code alone drives the message.
-    }
-    throw new ApiError({
-      message: typeof body.message === 'string' ? body.message : 'Не удалось скачать файл.',
-      statusCode: response.status,
-      error: typeof body.code === 'string' ? body.code : undefined,
-      data: body,
-    });
-  }
-
-  const blob = await response.blob();
-  saveBlob(blob, parseFileName(response.headers.get('content-disposition'), fallbackName));
-};
+export const downloadRightsFile = (endpoint: string, fallbackName: string): Promise<void> =>
+  downloadAuthFile(endpoint, fallbackName, 'Не удалось скачать файл.');
 
 export const downloadRightsReportPdf = (importId: string): Promise<void> =>
   downloadRightsFile(

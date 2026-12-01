@@ -3,7 +3,15 @@ import type { ReactNode } from 'react';
 /**
  * Tab type
  */
-export type TabType = 'overview' | 'rights' | 'read' | 'listen' | 'summary' | 'analysis' | 'world';
+export type TabType =
+  | 'overview'
+  | 'rights'
+  | 'read'
+  | 'listen'
+  | 'summary'
+  | 'analysis'
+  | 'world'
+  | 'seo';
 
 /**
  * Interface for single tab
@@ -35,4 +43,6 @@ export interface BookVersionTabsProps {
   analysisContent: ReactNode;
   /** Content for World tab (F08-1) */
   worldContent: ReactNode;
+  /** Content for SEO tab (F09-2) */
+  seoContent: ReactNode;
 }

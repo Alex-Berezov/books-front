@@ -13,6 +13,7 @@ const TABS: Tab[] = [
   { id: 'summary', label: 'Summary' },
   { id: 'analysis', label: 'Analysis' },
   { id: 'world', label: 'World' },
+  { id: 'seo', label: 'SEO' },
 ];
 
 interface BookVersionTabsNavProps {

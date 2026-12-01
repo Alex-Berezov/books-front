@@ -18,6 +18,7 @@ import {
 } from '@/api/hooks/useAudioChapters';
 import { bookWorldQueryKeys } from '@/api/hooks/useBookWorld';
 import { useCreateChapter, useDeleteChapter, useUpdateChapter } from '@/api/hooks/useChapters';
+import { seoCoreQueryKeys } from '@/api/hooks/useSeoCore';
 
 const mocks = vi.hoisted(() => ({ listAll: vi.fn() }));
 
@@ -110,8 +111,11 @@ const mutations: Array<[string, () => Run]> = [
   ],
 ];
 
+// Мир книги и SEO-ядро версии (F09-2: имена сущностей во вкладке «SEO») сбрасывает
+// `invalidateBookWorld` одним вызовом.
 const partition = (keys: (readonly unknown[] | undefined)[]) => {
-  const isWorld = (k: readonly unknown[] | undefined) => k?.[0] === 'book-world';
+  const isWorld = (k: readonly unknown[] | undefined) =>
+    k?.[0] === 'book-world' || k?.[0] === 'seo-core';
   return [keys.filter((k) => !isWorld(k)), keys.filter(isWorld)] as const;
 };
 
@@ -134,7 +138,11 @@ describe.each(mutations)('%s', (_name, useRun) => {
     expect(world).toEqual(
       _name.includes('Audio')
         ? []
-        : [bookWorldQueryKeys.list('v1'), bookWorldQueryKeys.entities('v1')]
+        : [
+            bookWorldQueryKeys.list('v1'),
+            bookWorldQueryKeys.entities('v1'),
+            seoCoreQueryKeys.core('v1'),
+          ]
     );
   });
 });

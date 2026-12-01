@@ -12,6 +12,7 @@ import {
   saveBookWorldEntity,
   setBookWorldEntityFlags,
 } from '@/api/endpoints/admin/bookWorld';
+import { invalidateSeoCore } from '@/api/hooks/useSeoCore';
 import type {
   BookWorldEntitySaveResponse,
   BookWorldExpected,
@@ -62,6 +63,8 @@ export const invalidateBookWorld = (
           predicate: (q) => q.queryKey[ENTITY_KEY_AT] !== exceptKey,
         }),
   });
+  // Имя и тип сущности видны во вкладке «SEO» (F09-2): ход «Write World», импорт, правка глав.
+  void invalidateSeoCore(queryClient, versionId);
 };
 
 export const useBookWorld = (versionId: string) =>
@@ -159,6 +162,7 @@ export const useSaveBookWorld = () => {
       if (res.world) queryClient.setQueryData(bookWorldQueryKeys.list(versionId), res.world);
       else void queryClient.invalidateQueries({ queryKey: bookWorldQueryKeys.list(versionId) });
       void queryClient.invalidateQueries({ queryKey: bookWorldQueryKeys.entities(versionId) });
+      void invalidateSeoCore(queryClient, versionId);
     },
   });
 };
@@ -181,8 +185,14 @@ export const useSaveBookWorldEntity = () => {
     onSuccess: (res, { versionId, key, dryRun }) => {
       if (dryRun) return;
       // Пересчёт поставлен на всю версию: карточки соседей перечитываются, своя — из ответа.
-      if (res.recountQueued) invalidateBookWorld(queryClient, versionId, key);
-      else void queryClient.invalidateQueries({ queryKey: bookWorldQueryKeys.list(versionId) });
+      // Имя сущности видно во вкладке «SEO» (F09-2): ядро сбрасывает `invalidateBookWorld`,
+      // а без пересчёта — отдельный вызов (одно перечитывание, а не два).
+      if (res.recountQueued) {
+        invalidateBookWorld(queryClient, versionId, key);
+      } else {
+        void queryClient.invalidateQueries({ queryKey: bookWorldQueryKeys.list(versionId) });
+        void invalidateSeoCore(queryClient, versionId);
+      }
       // Роль и внешность могли смениться: можно ли иллюстрацию — перечитать (F08-11b).
       void queryClient.invalidateQueries({ queryKey: bookWorldQueryKeys.image(versionId, key) });
       // Сохранённая сущность пришла в ответе — карточка берёт её, второго GET нет.
@@ -206,6 +216,7 @@ export const useDeleteBookWorldEntity = () => {
     onSuccess: (_res, { versionId, key }) => {
       queryClient.removeQueries({ queryKey: bookWorldQueryKeys.entity(versionId, key) });
       // Удаление ставит пересчёт (`coPresence` соседей): список и карточки соседей перечитываются.
+      // Запрос удалённой сущности сервер отдаёт разделом `world` (F09-2): ядро — там же.
       invalidateBookWorld(queryClient, versionId);
     },
   });

@@ -37,6 +37,12 @@ const WorldTab = dynamic(
   { ssr: false, loading: () => <Spinner size="lg" /> }
 );
 
+// Вкладка «SEO» (F09-2) — своим чанком, как «World».
+const SeoTab = dynamic(() => import('@/components/admin/books/SeoTab').then((m) => m.SeoTab), {
+  ssr: false,
+  loading: () => <Spinner size="lg" />,
+});
+
 /**
  * Book version edit page
  *
@@ -235,6 +241,7 @@ const EditBookVersionPage: FC = () => {
                 lang={lang}
               />
             }
+            seoContent={<SeoTab versionId={versionId} isEditor={isEditor} />}
           />
         </div>
 

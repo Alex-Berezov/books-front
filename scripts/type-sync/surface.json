@@ -7435,6 +7435,38 @@
     ]
   },
   {
+    "route": "GET /admin/versions/{id}/seo-core",
+    "hasResponseSchema": true,
+    "fields": [
+      "builtAt",
+      "gscSyncedAt",
+      "lastCostUsd",
+      "sections",
+      "sections[].keywords",
+      "sections[].keywords[].editorLocked",
+      "sections[].keywords[].entity",
+      "sections[].keywords[].entity.id",
+      "sections[].keywords[].entity.key",
+      "sections[].keywords[].entity.name",
+      "sections[].keywords[].excludeReason",
+      "sections[].keywords[].gscClicks",
+      "sections[].keywords[].gscImpressions",
+      "sections[].keywords[].gscPosition",
+      "sections[].keywords[].id",
+      "sections[].keywords[].intent",
+      "sections[].keywords[].origin",
+      "sections[].keywords[].phrase",
+      "sections[].keywords[].target",
+      "sections[].keywords[].tier",
+      "sections[].keywords[].volume",
+      "sections[].keywords[].volumeCheckedAt",
+      "sections[].target",
+      "total",
+      "versionId",
+      "volumeSource"
+    ]
+  },
+  {
     "route": "GET /admin/versions/{id}/translation-compare/estimate",
     "hasResponseSchema": true,
     "fields": [
@@ -9187,6 +9219,29 @@
       "recheckPausedUntil",
       "recheckPolicy",
       "rightsProfileId"
+    ]
+  },
+  {
+    "route": "PATCH /admin/seo-keywords/{id}",
+    "hasResponseSchema": true,
+    "fields": [
+      "editorLocked",
+      "entity",
+      "entity.id",
+      "entity.key",
+      "entity.name",
+      "excludeReason",
+      "gscClicks",
+      "gscImpressions",
+      "gscPosition",
+      "id",
+      "intent",
+      "origin",
+      "phrase",
+      "target",
+      "tier",
+      "volume",
+      "volumeCheckedAt"
     ]
   },
   {
@@ -16181,6 +16236,68 @@
       "reasonRu",
       "recheckRequired",
       "versionId"
+    ]
+  },
+  {
+    "route": "POST /admin/versions/{id}/seo-core/keywords",
+    "hasResponseSchema": true,
+    "fields": [
+      "editorLocked",
+      "entity",
+      "entity.id",
+      "entity.key",
+      "entity.name",
+      "excludeReason",
+      "gscClicks",
+      "gscImpressions",
+      "gscPosition",
+      "id",
+      "intent",
+      "origin",
+      "phrase",
+      "target",
+      "tier",
+      "volume",
+      "volumeCheckedAt"
+    ]
+  },
+  {
+    "route": "POST /admin/versions/{id}/seo-core/keywords/bulk",
+    "hasResponseSchema": true,
+    "fields": [
+      "updated"
+    ]
+  },
+  {
+    "route": "POST /admin/versions/{id}/seo-core/seed",
+    "hasResponseSchema": true,
+    "fields": [
+      "builtAt",
+      "gscSyncedAt",
+      "lastCostUsd",
+      "sections",
+      "sections[].keywords",
+      "sections[].keywords[].editorLocked",
+      "sections[].keywords[].entity",
+      "sections[].keywords[].entity.id",
+      "sections[].keywords[].entity.key",
+      "sections[].keywords[].entity.name",
+      "sections[].keywords[].excludeReason",
+      "sections[].keywords[].gscClicks",
+      "sections[].keywords[].gscImpressions",
+      "sections[].keywords[].gscPosition",
+      "sections[].keywords[].id",
+      "sections[].keywords[].intent",
+      "sections[].keywords[].origin",
+      "sections[].keywords[].phrase",
+      "sections[].keywords[].target",
+      "sections[].keywords[].tier",
+      "sections[].keywords[].volume",
+      "sections[].keywords[].volumeCheckedAt",
+      "sections[].target",
+      "total",
+      "versionId",
+      "volumeSource"
     ]
   },
   {

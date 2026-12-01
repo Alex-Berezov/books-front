@@ -29,6 +29,7 @@ export const BookVersionTabs: FC<BookVersionTabsProps> = (props) => {
     rightsContent,
     summaryContent,
     worldContent,
+    seoContent,
   } = props;
 
   /**
@@ -48,6 +49,8 @@ export const BookVersionTabs: FC<BookVersionTabsProps> = (props) => {
         return summaryContent;
       case 'analysis':
         return analysisContent;
+      case 'seo':
+        return seoContent;
       case 'world':
         return worldContent;
       default:

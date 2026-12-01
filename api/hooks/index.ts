@@ -497,3 +497,15 @@ export {
   useRightsIntakeApprovals,
   useCreateBookFromClearance,
 } from './useRightsIntakes';
+
+// SEO core tab (F09-2, admin and content manager)
+export {
+  invalidateSeoCore,
+  seoCoreQueryKeys,
+  useAddSeoKeyword,
+  useBulkUpdateSeoKeywords,
+  useDownloadSeoCoreCsv,
+  useSeedSeoCore,
+  useSeoCore,
+  useUpdateSeoKeyword,
+} from './useSeoCore';

@@ -13,6 +13,7 @@
 export type { ExtendedHttpOptions } from './types';
 export { getCurrentSession, handleAuthFailure, requireLiveSession } from './auth';
 export { withAuthRetry } from './retry';
+export { downloadAuthFile } from './download';
 export { httpGetAuth, httpPostAuth, httpPatchAuth, httpPutAuth, httpDeleteAuth } from './methods';
 
 /**
