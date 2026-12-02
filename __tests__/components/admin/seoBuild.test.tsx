@@ -8,6 +8,7 @@ import {
   useSeoCoreWrite,
   useSeoCoreWriteActions,
 } from '@/api/hooks/useSeoCore';
+import { refusalText } from '@/components/admin/books/ContentDraft/contentDraft.utils';
 import {
   seoBuildEstimateText,
   seoBuildProgressText,
@@ -15,14 +16,18 @@ import {
   seoBuildStepText,
 } from '@/components/admin/books/SeoTab/seoBuild.utils';
 import { SeoCoreBuildPanel } from '@/components/admin/books/SeoTab/SeoCoreBuildPanel';
+import { ApiError } from '@/types/api';
 import type { SeoCoreWrite } from '@/types/api-schema';
 
+type SeoCoreApi = typeof import('@/api/endpoints/admin/seoCore');
+
+// Моки с типами настоящих вызовов: ответ не той формы ловит tsc (хвост F09-3).
 const endpoints = vi.hoisted(() => ({
-  estimate: vi.fn(),
-  start: vi.fn(),
-  discard: vi.fn(),
-  read: vi.fn(),
-  resume: vi.fn(),
+  estimate: vi.fn<SeoCoreApi['getSeoCoreWriteEstimate']>(),
+  start: vi.fn<SeoCoreApi['startSeoCoreWrite']>(),
+  discard: vi.fn<typeof import('@/api/endpoints/admin/content-draft').discardContentDraftRun>(),
+  read: vi.fn<SeoCoreApi['getSeoCoreWrite']>(),
+  resume: vi.fn<typeof import('@/api/endpoints/admin/llm').resumeLlmOperation>(),
 }));
 
 vi.mock('@/api/endpoints/admin/llm', async (importOriginal) => ({
@@ -58,42 +63,191 @@ const run = (over: Partial<SeoCoreWrite> = {}): SeoCoreWrite => ({
     kind: 'draft',
     status: 'active',
     pauseReason: null,
-  } as SeoCoreWrite['operation'],
+    bookVersionId: 'v1',
+    limitUsd: '0.10000000',
+    reservedUsd: '0.00000000',
+    spentUsd: '0.01230000',
+    createdAt: '2026-12-01T10:00:00.000Z',
+    updatedAt: '2026-12-01T10:00:00.000Z',
+  },
   steps: [
-    { name: 'seed', status: 'done', count: 12 },
-    { name: 'expand', status: 'done', count: 280 },
-    { name: 'clean', status: 'done', count: 250 },
-    { name: 'volume', status: 'skipped', count: null },
-    { name: 'classify', status: 'pending', count: null },
-    { name: 'write', status: 'pending', count: null },
+    { name: 'seed', status: 'done', count: 12, note: null },
+    { name: 'expand', status: 'done', count: 280, note: null },
+    { name: 'clean', status: 'done', count: 250, note: null },
+    { name: 'volume', status: 'skipped', count: null, note: null },
+    { name: 'classify', status: 'pending', count: null, note: null },
+    { name: 'write', status: 'pending', count: null, note: null },
   ],
   batches: 3,
   batchesDone: 1,
   costUsd: '0.01230000',
+  providerCostUsd: '0.00000000',
   createdAt: '2026-12-01T10:00:00.000Z',
   updatedAt: '2026-12-01T10:00:00.000Z',
   ...over,
 });
 
 describe('seoBuild texts', () => {
+  // V2 (решение `F09 | F09-4 круг 2`): регион без данных назван, пометки через запятую.
+  it('a failed region and a partial measure read as two notes', () => {
+    expect(
+      seoBuildStepText({
+        name: 'volume',
+        status: 'done',
+        count: 40,
+        note: 'volume_partial,volume_region_failed:Portugal,volume_provider_failed',
+      })
+    ).toBe(
+      'Frequency: 40 queries measured by DataForSEO — DataForSEO has no data for Portugal, the volume comes from the other region; DataForSEO refused the rest (see the server log); the measured part is kept'
+    );
+  });
+
+  // L-011: фронт уехал раньше бэкенда — нет новых полей, вкладка не падает.
+  it('an older server without the F09-4 fields: no DataForSEO share, no crash', () => {
+    const estimate = {
+      queries: 10,
+      batches: 1,
+      stageUsd: '0.01000000',
+      suggestedLimitUsd: '0.01500000',
+    } as unknown as Parameters<typeof seoBuildEstimateText>[0];
+    expect(seoBuildEstimateText(estimate)).toBe(
+      'Up to 10 queries in 1 classification call, up to $0.01 (LLM; DataForSEO: $0 — no key, the model estimates the frequency group). ' +
+        'Unpinned keywords are placed again; pinned ones keep their section.'
+    );
+    const old = {
+      ...run({ status: 'ready' }),
+      providerCostUsd: undefined,
+    } as unknown as SeoCoreWrite;
+    expect(seoBuildResultText(old)).toBe('Built, spent $0.0123.');
+  });
+
   it('the estimate names the queries, the calls, the upper cost and DataForSEO at $0', () => {
     const text = seoBuildEstimateText({
       queries: 350,
       batches: 4,
       stageUsd: '0.04000000',
+      providerUsd: '0.00000000',
       suggestedLimitUsd: '0.06000000',
     });
     expect(text).toContain('Up to 350 queries in 4 classification calls');
     expect(text).toContain('DataForSEO: $0');
   });
 
+  // F09-4: с ключом DataForSEO оценка называет его долю и потолок, итог — обе траты, шаг — пометку.
+  it('with DataForSEO: the provider share and the ceiling, exact', () => {
+    const text = seoBuildEstimateText({
+      queries: 350,
+      batches: 4,
+      stageUsd: '0.04000000',
+      providerUsd: '0.21000000',
+      suggestedLimitUsd: '0.06000000',
+    });
+    expect(text).toBe(
+      'Up to 350 queries in 4 classification calls, up to $0.04 (LLM; DataForSEO: up to $0.21, never above $0.30). ' +
+        'Unpinned keywords are placed again; pinned ones keep their section and get the volume.'
+    );
+  });
+
+  it('spent: LLM alone without DataForSEO, both when DataForSEO was paid — ready and failed', () => {
+    const written = run().steps.map((st) =>
+      st.name === 'write' ? { ...st, status: 'done' as const, count: 10 } : st
+    );
+    expect(seoBuildResultText(run({ status: 'ready', steps: written }))).toBe(
+      'Built: 10 queries written or placed again, spent $0.0123.'
+    );
+    expect(
+      seoBuildResultText(run({ status: 'ready', steps: written, providerCostUsd: '0.17000000' }))
+    ).toBe('Built: 10 queries written or placed again, spent $0.0123 (LLM) + $0.17 (DataForSEO).');
+    expect(
+      seoBuildResultText(
+        run({ status: 'failed', failedReason: 'STEP_ERROR', providerCostUsd: '0.05000000' })
+      )
+    ).toBe('The build failed: a step failed. Spent $0.0123 (LLM) + $0.05 (DataForSEO).');
+  });
+
+  it.each([
+    [
+      { name: 'volume', status: 'done', count: 120, note: null },
+      'Frequency: 120 queries measured by DataForSEO',
+    ],
+    [
+      { name: 'volume', status: 'done', count: 1000, note: 'volume_partial' },
+      'Frequency: 1000 queries measured by DataForSEO — the rest did not fit the $0.30 ceiling and keeps its previous volume or the estimate of the model',
+    ],
+    [
+      { name: 'volume', status: 'pending', count: null, note: 'SEO_PROVIDER_FAILED' },
+      'Frequency: waiting — DataForSEO refused (keys, limits or availability — see the server log), Continue repeats the step',
+    ],
+    // Ревью круг 5: на шаге расширения сервер называет отказавшего провайдера.
+    [
+      { name: 'expand', status: 'pending', count: null, note: 'SEO_PROVIDER_FAILED:GSC' },
+      'Expansion (model, GSC, DataForSEO): waiting — GSC refused (keys, limits or availability — see the server log), Continue repeats the step',
+    ],
+    [
+      { name: 'expand', status: 'pending', count: null, note: 'SEO_PROVIDER_FAILED:DataForSEO' },
+      'Expansion (model, GSC, DataForSEO): waiting — DataForSEO refused (keys, limits or availability — see the server log), Continue repeats the step',
+    ],
+    [
+      { name: 'expand', status: 'pending', count: null, note: 'SEO_PROVIDER_FAILED' },
+      'Expansion (model, GSC, DataForSEO): waiting — GSC or DataForSEO refused (keys, limits or availability — see the server log), Continue repeats the step',
+    ],
+    // Ревью круг 5: ни одна фраза не влезла — не «the rest»; регион без названия — «one region».
+    [
+      { name: 'volume', status: 'done', count: 0, note: 'volume_none_fit' },
+      'Frequency: 0 queries measured by DataForSEO — no query fit the $0.30 ceiling, nothing was asked; the queries keep their previous volume or the estimate of the model',
+    ],
+    // Ревью круг 6: ноль замеров у оплаченного шага — это не «ничего не влезло».
+    [
+      { name: 'volume', status: 'done', count: 0, note: 'volume_partial' },
+      'Frequency: 0 queries measured by DataForSEO — the rest did not fit the $0.30 ceiling and keeps its previous volume or the estimate of the model',
+    ],
+    [
+      { name: 'volume', status: 'done', count: 5, note: 'volume_region_failed' },
+      'Frequency: 5 queries measured by DataForSEO — DataForSEO has no data for one region, the volume comes from the other region',
+    ],
+    [
+      { name: 'expand', status: 'done', count: 5, note: 'suggestions_ceiling' },
+      'Expansion (model, GSC, DataForSEO): 5 queries found — DataForSEO suggestions skipped: the $0.30 ceiling is kept for the volume',
+    ],
+    [
+      { name: 'expand', status: 'done', count: null, note: 'SOMETHING_NEW' },
+      'Expansion (model, GSC, DataForSEO): done — SOMETHING_NEW',
+    ],
+    [
+      { name: 'volume', status: 'skipped', count: null, note: null },
+      'Frequency: estimate by the model (no DataForSEO key)',
+    ],
+  ] as const)('step %j reads %j', (step, text) => {
+    expect(seoBuildStepText(step)).toBe(text);
+  });
+
+  // Ревью круг 6: ход не на паузе (операция идёт или ход закрыт) — отказ без зова к «Continue».
+  it('a refusal outside a pause does not point to Continue', () => {
+    expect(
+      seoBuildStepText(
+        { name: 'expand', status: 'pending', count: null, note: 'SEO_PROVIDER_FAILED:GSC' },
+        false
+      )
+    ).toBe(
+      'Expansion (model, GSC, DataForSEO): waiting — GSC refused (keys, limits or availability — see the server log)'
+    );
+  });
+
   it('progress: the step, its place and the classification batch', () => {
     expect(seoBuildProgressText(run())).toBe(
       'Building: step 5 of 6 — Classification, batch 2 of 3.'
     );
+    // Пауза с причиной словами, как у соседних ходов; без причины — «with the Pause button».
     expect(
-      seoBuildProgressText(run({ operation: { ...run().operation, status: 'paused' } }))
-    ).toContain('— paused');
+      seoBuildProgressText(
+        run({ operation: { ...run().operation, status: 'paused', pauseReason: 'LIMIT_REACHED' } })
+      )
+    ).toBe(
+      'Building: step 5 of 6 — Classification, batch 2 of 3 — paused: its own limit is reached: resume with a higher limit.'
+    );
+    expect(seoBuildProgressText(run({ operation: { ...run().operation, status: 'paused' } }))).toBe(
+      'Building: step 5 of 6 — Classification, batch 2 of 3 — paused: with the Pause button.'
+    );
   });
 
   it('result: written and spent; a failure with its reason in words', () => {
@@ -114,10 +268,10 @@ describe('seoBuild texts', () => {
     expect(seoBuildResultText(run({ status: 'failed', failedReason: null }))).toContain(
       'unknown reason'
     );
-    expect(seoBuildStepText({ name: 'clean', status: 'done', count: 212 })).toBe(
+    expect(seoBuildStepText({ name: 'clean', status: 'done', count: 212, note: null })).toBe(
       'Cleaning: 212 queries sent to the classification'
     );
-    expect(seoBuildStepText({ name: 'volume', status: 'skipped', count: null })).toBe(
+    expect(seoBuildStepText({ name: 'volume', status: 'skipped', count: null, note: null })).toBe(
       'Frequency: estimate by the model (no DataForSEO key)'
     );
   });
@@ -206,6 +360,7 @@ describe('SeoCoreBuildPanel actions', () => {
       queries: 350,
       batches: 4,
       stageUsd: '0.04000000',
+      providerUsd: '0.00000000',
       suggestedLimitUsd: '0.06000000',
     });
     endpoints.start.mockReset().mockResolvedValue(run());
@@ -232,6 +387,128 @@ describe('SeoCoreBuildPanel actions', () => {
     await waitFor(() =>
       expect(invalidate).toHaveBeenCalledWith({ queryKey: seoCoreQueryKeys.run('v1') })
     );
+  });
+
+  // Хвост F09-3 (решение `F09 | F09-4 круг 1` R2): окно, открытое заново, не обещает цену прошлого
+  // открытия, если новая оценка не пришла.
+  it('reopening the dialog with a failed estimate shows no stale price and no Start', async () => {
+    render(
+      <SeoCoreBuildPanel
+        versionId="v1"
+        lang="en"
+        run={null}
+        loadError={null}
+        onRetry={() => undefined}
+      />,
+      { wrapper }
+    );
+    fireEvent.click(button('Build SEO core'));
+    expect(await screen.findByText(/Up to 350 queries/)).toBeTruthy();
+    fireEvent.click(button('Cancel'));
+    endpoints.estimate.mockRejectedValueOnce(new Error('estimate failed'));
+    fireEvent.click(button('Build SEO core'));
+    await waitFor(() => expect(endpoints.estimate).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByText(/Up to 350 queries/)).toBeNull());
+    // Ждём конца новой оценки: пока она идёт, кнопка зовётся «loadingStart» (гонка под нагрузкой).
+    await waitFor(() => expect(screen.getByRole('dialog').textContent).not.toContain('Estimating'));
+    // ревью круг 4: окно называет отказ новой оценки, а не пустое ожидание
+    expect(screen.getByRole('dialog').textContent).toContain(
+      refusalText(new Error('estimate failed'))
+    );
+    expect(button('Start').disabled).toBe(true);
+  });
+
+  // Ревью F09-4 круг 2: пометки шага в списке панели; отказ у закрытого хода не зовёт «Continue».
+  it('the step list shows notes; a refusal of a closed run does not point to Continue', () => {
+    const noted = run({
+      operation: { ...run().operation, status: 'paused', pauseReason: 'STEP_FAILED' },
+      steps: run().steps.map((st) =>
+        st.name === 'volume'
+          ? { ...st, status: 'pending' as const, note: 'SEO_PROVIDER_FAILED' }
+          : st.name === 'classify'
+            ? { ...st, status: 'pending' as const }
+            : st
+      ),
+    });
+    const { unmount } = render(
+      <SeoCoreBuildPanel
+        versionId="v1"
+        lang="en"
+        run={noted}
+        loadError={null}
+        onRetry={() => undefined}
+      />,
+      { wrapper }
+    );
+    expect(
+      screen.getByText(
+        'Frequency: waiting — DataForSEO refused (keys, limits or availability — see the server log), Continue repeats the step'
+      )
+    ).toBeTruthy();
+    unmount();
+    const { unmount: unmount2 } = render(
+      <SeoCoreBuildPanel
+        versionId="v1"
+        lang="en"
+        run={{ ...noted, status: 'failed', failedReason: 'STEP_ERROR' }}
+        loadError={null}
+        onRetry={() => undefined}
+      />,
+      { wrapper }
+    );
+    expect(
+      screen.getByText(
+        'Frequency: waiting — DataForSEO refused (keys, limits or availability — see the server log)'
+      )
+    ).toBeTruthy();
+    unmount2();
+    // Ревью круг 4: «Continue» уже нажат — операция идёт, ход повторяет шаг: кнопки нет, подсказки тоже.
+    render(
+      <SeoCoreBuildPanel
+        versionId="v1"
+        lang="en"
+        run={{ ...noted, operation: { ...noted.operation, status: 'active', pauseReason: null } }}
+        loadError={null}
+        onRetry={() => undefined}
+      />,
+      { wrapper }
+    );
+    expect(
+      screen.getByText(
+        'Frequency: waiting — DataForSEO refused (keys, limits or availability — see the server log)'
+      )
+    ).toBeTruthy();
+  });
+
+  // Ревью круг 2-3: «Continue» из другой вкладки — тот же ход и статус, операция снова идёт:
+  // отказ «Continue» этой вкладки больше не про неё.
+  it('a resume refusal goes away when the operation becomes active for the same run', async () => {
+    endpoints.resume.mockRejectedValueOnce(new Error('already resumed'));
+    const paused = run({
+      operation: { ...run().operation, status: 'paused', pauseReason: 'STEP_FAILED' },
+    });
+    const { rerender } = render(
+      <SeoCoreBuildPanel
+        versionId="v1"
+        lang="en"
+        run={paused}
+        loadError={null}
+        onRetry={() => undefined}
+      />,
+      { wrapper }
+    );
+    fireEvent.click(button('Continue'));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    rerender(
+      <SeoCoreBuildPanel
+        versionId="v1"
+        lang="en"
+        run={run({ operation: { ...run().operation, status: 'active' } })}
+        loadError={null}
+        onRetry={() => undefined}
+      />
+    );
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 
   it('Discard run asks first and then discards this run', async () => {
@@ -304,7 +581,7 @@ describe('SeoCoreBuildPanel: round 2 of the review', () => {
   beforeEach(() => {
     client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     endpoints.discard.mockReset().mockResolvedValue(run({ status: 'discarded' }));
-    endpoints.resume.mockReset().mockResolvedValue({});
+    endpoints.resume.mockReset().mockResolvedValue(run().operation);
     endpoints.read.mockReset().mockResolvedValue({ draft: null });
   });
 
@@ -364,6 +641,157 @@ describe('SeoCoreBuildPanel: round 2 of the review', () => {
   });
 });
 
+const refusal = (code: string) =>
+  new ApiError({ message: 'refused', statusCode: 409, data: { code } });
+
+describe('SeoCoreBuildPanel: tails of F09-3 (decision `F09 | F09-4 круг 1` R2)', () => {
+  let client: QueryClient;
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  const panel = (r: SeoCoreWrite | null) => (
+    <SeoCoreBuildPanel
+      versionId="v1"
+      lang="en"
+      run={r}
+      loadError={null}
+      onRetry={() => undefined}
+    />
+  );
+  const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
+  const paused = () =>
+    run({ operation: { ...run().operation, status: 'paused', pauseReason: 'STEP_FAILED' } });
+  // Шаг записи закоммичен, ход ещё `building` (закрытие хода — следом).
+  const writtenRun = () =>
+    run({
+      steps: run().steps.map((st) =>
+        st.name === 'volume' ? st : { ...st, status: 'done' as const, count: 10 }
+      ),
+    });
+
+  beforeEach(() => {
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    endpoints.estimate.mockReset().mockResolvedValue({
+      queries: 350,
+      batches: 4,
+      stageUsd: '0.04000000',
+      providerUsd: '0.00000000',
+      suggestedLimitUsd: '0.06000000',
+    });
+    endpoints.start.mockReset().mockResolvedValue(run());
+    endpoints.discard.mockReset().mockResolvedValue(run({ status: 'discarded' }));
+    endpoints.resume.mockReset().mockResolvedValue(run().operation);
+    endpoints.read.mockReset().mockResolvedValue({ draft: null });
+  });
+
+  it('a paused run names the reason of its pause', () => {
+    render(panel(paused()), { wrapper });
+    expect(screen.getByText(/— paused: a step failed\.$/)).toBeTruthy();
+  });
+
+  it('Discard before the write step: the core keeps its current keywords', () => {
+    render(panel(run()), { wrapper });
+    fireEvent.click(button('Discard run'));
+    expect(screen.getByRole('dialog').textContent).toContain(
+      'The SEO core keeps its current keywords'
+    );
+  });
+
+  // Записанное отмена не откатывает: окно не обещает прежнее ядро.
+  it('Discard after the write step: what is written stays', () => {
+    render(panel(writtenRun()), { wrapper });
+    fireEvent.click(button('Discard run'));
+    const text = screen.getByRole('dialog').textContent;
+    expect(text).toContain('The keywords it has already written stay in the SEO core.');
+    expect(text).not.toContain('keeps its current keywords');
+  });
+
+  it('a refusal of «Continue» goes away when the run changes', async () => {
+    endpoints.resume.mockRejectedValueOnce(refusal('DRAFT_IN_PROGRESS'));
+    const { rerender } = render(panel(paused()), { wrapper });
+    fireEvent.click(button('Continue'));
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeNull());
+    expect(endpoints.resume).toHaveBeenCalledTimes(1);
+    rerender(panel(run({ id: 'd2' })));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
+  it('a refusal of the discard goes away when the run changes', async () => {
+    endpoints.discard.mockRejectedValueOnce(refusal('DRAFT_IN_PROGRESS'));
+    const { rerender } = render(panel(run()), { wrapper });
+    fireEvent.click(button('Discard run'));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Discard run' }).at(-1)!);
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeNull());
+    expect(endpoints.discard).toHaveBeenCalledTimes(1);
+    rerender(panel(run({ status: 'failed' })));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
+  it('a refusal of the start goes away when the dialog opens again and when the run changes', async () => {
+    endpoints.start.mockRejectedValue(refusal('DRAFT_IN_PROGRESS'));
+    const { rerender } = render(panel(null), { wrapper });
+    const failStart = async () => {
+      fireEvent.click(button('Build SEO core'));
+      await screen.findByText(/Up to 350 queries/);
+      fireEvent.click(button('Start'));
+      await waitFor(() => expect(screen.queryByRole('alert')).not.toBeNull());
+    };
+    await failStart();
+    expect(endpoints.start).toHaveBeenCalledTimes(1);
+    fireEvent.click(button('Build SEO core'));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    fireEvent.click(button('Cancel'));
+    await failStart();
+    expect(endpoints.start).toHaveBeenCalledTimes(2);
+    rerender(panel(run({ status: 'ready' })));
+    rerender(panel(run({ id: 'd2', status: 'failed' })));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
+  it('the estimate: «Estimating» while it goes, Start waits; a refusal in words, Start stays off', async () => {
+    let answer: (v: Awaited<ReturnType<SeoCoreApi['getSeoCoreWriteEstimate']>>) => void = () =>
+      undefined;
+    endpoints.estimate.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      })
+    );
+    render(panel(null), { wrapper });
+    fireEvent.click(button('Build SEO core'));
+    expect(screen.getByRole('dialog').textContent).toContain('Estimating the cost…');
+    // Пока оценка идёт, кнопка старта в состоянии загрузки и закрыта.
+    expect(button('loadingStart').disabled).toBe(true);
+    act(() =>
+      answer({
+        queries: 20,
+        batches: 1,
+        stageUsd: '0.01000000',
+        providerUsd: '0.00000000',
+        suggestedLimitUsd: '0.02000000',
+      })
+    );
+    expect(await screen.findByText(/Up to 20 queries in 1 classification call,/)).toBeTruthy();
+    expect(button('Start').disabled).toBe(false);
+    fireEvent.click(button('Cancel'));
+    endpoints.estimate.mockRejectedValueOnce(refusal('DRAFT_IN_PROGRESS'));
+    fireEvent.click(button('Build SEO core'));
+    await waitFor(() => expect(screen.queryByText(/Up to 20 queries/)).toBeNull());
+    await waitFor(() => expect(screen.getByRole('dialog').textContent).not.toContain('Estimating'));
+    expect(button('Start').disabled).toBe(true);
+  });
+
+  it('the start: Cancel starts nothing; a building run keeps the button off', async () => {
+    const { rerender } = render(panel(null), { wrapper });
+    fireEvent.click(button('Build SEO core'));
+    await screen.findByText(/Up to 350 queries/);
+    fireEvent.click(button('Cancel'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(endpoints.start).not.toHaveBeenCalled();
+    rerender(panel(run()));
+    expect(button('Build SEO core').disabled).toBe(true);
+  });
+});
+
 describe('useSeoCoreWrite and its actions (real hooks)', () => {
   let client: QueryClient;
   const wrapper = ({ children }: { children: ReactNode }) => (
@@ -377,9 +805,9 @@ describe('useSeoCoreWrite and its actions (real hooks)', () => {
   });
 
   it('no request for a non-admin (enabled false), one for an admin', async () => {
-    renderHook(() => useSeoCoreWrite('v1', false), { wrapper });
-    await new Promise((r) => setTimeout(r, 0));
-    expect(endpoints.read).not.toHaveBeenCalled();
+    // Выключенный запрос не стартует вовсе; второй хук дождался ответа — вызов один, его.
+    const off = renderHook(() => useSeoCoreWrite('v1', false), { wrapper });
+    expect(off.result.current.fetchStatus).toBe('idle');
     const { result } = renderHook(() => useSeoCoreWrite('v1', true), { wrapper });
     await waitFor(() => expect(result.current.data).toEqual({ draft: null }));
     expect(endpoints.read).toHaveBeenCalledTimes(1);

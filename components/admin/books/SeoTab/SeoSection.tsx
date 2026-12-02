@@ -183,7 +183,7 @@ export const SeoSection: FC<SeoSectionProps> = ({
                 <th>Intent</th>
                 <th>Origin</th>
                 <th>{target === 'excluded' ? 'Reason' : 'Entity'}</th>
-                <th>GSC (impr / clicks / pos)</th>
+                <th>GSC, 28 days (impr / clicks / pos)</th>
                 <th aria-label="Actions" />
               </tr>
             </thead>

@@ -3,6 +3,7 @@ import {
   failureReason,
 } from '@/components/admin/books/ContentDraft/contentDraft.utils';
 import { formatMoney } from '@/components/admin/llm-settings/LlmSettings/llmSettings.utils';
+import { operationPauseText } from '@/components/admin/translation-run/translationRun.utils';
 import type {
   SeoCoreWrite,
   SeoCoreWriteEstimate,
@@ -17,7 +18,8 @@ import type {
 
 export const SEO_BUILD_STEP_LABELS: Record<SeoCoreWriteStepName, string> = {
   seed: 'Template seed',
-  expand: 'Expansion by the model',
+  // Модель, затем GSC и подсказки DataForSEO, если они включены (F09-4, ревью круг 6).
+  expand: 'Expansion (model, GSC, DataForSEO)',
   clean: 'Cleaning',
   volume: 'Frequency',
   classify: 'Classification',
@@ -27,9 +29,9 @@ export const SEO_BUILD_STEP_LABELS: Record<SeoCoreWriteStepName, string> = {
 /** What the count of a done step counts. */
 const STEP_UNITS: Record<SeoCoreWriteStepName, string> = {
   seed: 'template queries',
-  expand: 'queries of the model',
+  expand: 'queries found',
   clean: 'queries sent to the classification',
-  volume: '',
+  volume: 'queries measured by DataForSEO',
   classify: 'queries classified',
   write: 'queries written',
 };
@@ -45,12 +47,86 @@ const SEO_BUILD_FAILURES: Readonly<Record<string, string>> = {
   STEP_ERROR: 'a step failed',
 };
 
-/** Estimate in the start dialog: what the model gets and the upper cost; no DataForSEO key yet. */
-export const seoBuildEstimateText = (estimate: SeoCoreWriteEstimate): string =>
-  `Up to ${estimate.queries} queries in ${estimate.batches} classification ${
-    estimate.batches === 1 ? 'call' : 'calls'
-  }, up to ${formatMoney(estimate.stageUsd)} (LLM; DataForSEO: $0 — no key, the model estimates the frequency group). ` +
-  'Unpinned keywords are placed again; pinned ones keep their section.';
+/**
+ * DataForSEO ceiling of one build (U6): a hand copy of `SEO_PROVIDER_CEILING_USD` in
+ * `books/src/modules/seo-core/providers/dataforseo.client.ts` — the server does not send it.
+ */
+const SEO_PROVIDER_CEILING_TEXT = '$0.30';
+
+/**
+ * Notes of a step (`F09-4`), hand copies of the backend codes (`seo-core-write.constants.ts`,
+ * `provider-http.ts`): why a provider part was skipped or measured partly (a done step) or why
+ * the run stopped (a waiting step; the server clears it once the step is done). A step may carry
+ * several notes, comma-separated; `volume_region_failed:<country>` names the region without data.
+ */
+const SEO_STEP_NOTES: Readonly<Record<string, string>> = {
+  suggestions_ceiling: `DataForSEO suggestions skipped: the ${SEO_PROVIDER_CEILING_TEXT} ceiling is kept for the volume`,
+  volume_partial: `the rest did not fit the ${SEO_PROVIDER_CEILING_TEXT} ceiling and keeps its previous volume or the estimate of the model`,
+  volume_none_fit: `no query fit the ${SEO_PROVIDER_CEILING_TEXT} ceiling, nothing was asked; the queries keep their previous volume or the estimate of the model`,
+  volume_region_failed: 'DataForSEO has no data for',
+  volume_provider_failed:
+    'DataForSEO refused the rest (see the server log); the measured part is kept',
+};
+
+/**
+ * A provider refusal: which provider (the volume step asks only DataForSEO, the expansion GSC
+ * and DataForSEO) and a hint that is not only about keys — limits and availability fail the same
+ * way. «Continue» is offered only while the run is paused on it (the button is shown then).
+ */
+const providerFailedText = (
+  step: SeoCoreWriteStepName,
+  paused: boolean,
+  provider: string | undefined
+): string => {
+  // The server names the provider (`SEO_PROVIDER_FAILED:<GSC|DataForSEO>`, review round 5); an older
+  // server sends the bare code.
+  const who = provider ?? (step === 'volume' ? 'DataForSEO' : 'GSC or DataForSEO');
+  const refused = `${who} refused (keys, limits or availability — see the server log)`;
+  return paused ? `${refused}, Continue repeats the step` : refused;
+};
+
+const noteText = (note: string, step: SeoCoreWriteStepName, paused: boolean): string => {
+  const [code, place] = note.split(':');
+  if (code === 'SEO_PROVIDER_FAILED') return providerFailedText(step, paused, place || undefined);
+  const text = SEO_STEP_NOTES[code];
+  if (!text) return note;
+  if (code !== 'volume_region_failed') return text;
+  return `${text} ${place || 'one region'}, the volume comes from the other region`;
+};
+
+/**
+ * Money of a field the server may not send yet (`F09-4` fields while the backend is older than the
+ * front, L-011): an absent sum reads as no spend, not as a crash of the tab.
+ */
+const isZero = (money: string | undefined): boolean => money === undefined || Number(money) === 0;
+
+/**
+ * Estimate in the start dialog: what the model gets and the upper cost of the LLM and of DataForSEO
+ * (`F09-4`); without a DataForSEO key the model estimates the frequency group.
+ */
+export const seoBuildEstimateText = (estimate: SeoCoreWriteEstimate): string => {
+  const providerUsd = estimate.providerUsd as string | undefined;
+  const measured = providerUsd !== undefined && !isZero(providerUsd);
+  const provider = measured
+    ? `DataForSEO: up to ${formatMoney(providerUsd)}, never above ${SEO_PROVIDER_CEILING_TEXT}`
+    : 'DataForSEO: $0 — no key, the model estimates the frequency group';
+  return (
+    `Up to ${estimate.queries} queries in ${estimate.batches} classification ${
+      estimate.batches === 1 ? 'call' : 'calls'
+    }, up to ${formatMoney(estimate.stageUsd)} (LLM; ${provider}). ` +
+    `Unpinned keywords are placed again; pinned ones keep their section${
+      measured ? ' and get the volume' : ''
+    }.`
+  );
+};
+
+/** Spent by the run: the LLM and, when it was paid, DataForSEO. */
+const spentText = (run: SeoCoreWrite): string => {
+  const providerCostUsd = run.providerCostUsd as string | undefined;
+  return providerCostUsd === undefined || isZero(providerCostUsd)
+    ? formatMoney(run.costUsd)
+    : `${formatMoney(run.costUsd)} (LLM) + ${formatMoney(providerCostUsd)} (DataForSEO)`;
+};
 
 /** The step a building run is on: its place, name and the classification batches. */
 export const seoBuildProgressText = (run: SeoCoreWrite): string => {
@@ -61,18 +137,33 @@ export const seoBuildProgressText = (run: SeoCoreWrite): string => {
     step.name === 'classify' && run.batches > 0
       ? `, batch ${Math.min(run.batchesDone + 1, run.batches)} of ${run.batches}`
       : '';
-  const paused = run.operation.status === 'paused' ? ' — paused' : '';
+  // Пауза с причиной, как у соседних ходов (`operationStatusText`; хвост F09-3).
+  const paused =
+    run.operation.status === 'paused'
+      ? ` — paused: ${operationPauseText(run.operation.pauseReason)}`
+      : '';
   return `Building: step ${index + 1} of ${run.steps.length} — ${SEO_BUILD_STEP_LABELS[step.name]}${batches}${paused}.`;
 };
 
-/** A step in the list of the run: its result in words, with what is counted. */
-export const seoBuildStepText = (step: SeoCoreWriteStep): string => {
+/**
+ * A step in the list of the run: its result in words, with what is counted. `paused` — the run is
+ * building and its operation is paused: only then a refusal note points to «Continue».
+ */
+export const seoBuildStepText = (step: SeoCoreWriteStep, paused = true): string => {
   const label = SEO_BUILD_STEP_LABELS[step.name];
-  if (step.status === 'pending') return `${label}: waiting`;
+  const note = step.note
+    ? ` — ${step.note
+        .split(',')
+        // Отказ позднего куска (W2) — причина неполного замера: про потолок тогда не пишем.
+        .filter((n) => !(n === 'volume_partial' && step.note?.includes('volume_provider_failed')))
+        .map((n) => noteText(n, step.name, paused))
+        .join('; ')}`
+    : '';
+  if (step.status === 'pending') return `${label}: waiting${note}`;
   if (step.status === 'skipped') return `${label}: estimate by the model (no DataForSEO key)`;
   return step.count === null
-    ? `${label}: done`
-    : `${label}: ${step.count} ${STEP_UNITS[step.name]}`;
+    ? `${label}: done${note}`
+    : `${label}: ${step.count} ${STEP_UNITS[step.name]}${note}`;
 };
 
 export const seoBuildResultText = (run: SeoCoreWrite): string => {
@@ -80,11 +171,11 @@ export const seoBuildResultText = (run: SeoCoreWrite): string => {
     // Числа нет (битые данные хода) — не «0», а итог без количества (ревью круг 2).
     const written = run.steps.find((s) => s.name === 'write')?.count;
     return written == null
-      ? `Built, spent ${formatMoney(run.costUsd)}.`
-      : `Built: ${written} queries written or placed again, spent ${formatMoney(run.costUsd)}.`;
+      ? `Built, spent ${spentText(run)}.`
+      : `Built: ${written} queries written or placed again, spent ${spentText(run)}.`;
   }
   if (run.status === 'failed') {
-    return `The build failed: ${failureReason(run.failedReason, SEO_BUILD_FAILURES)}. Spent ${formatMoney(run.costUsd)}.`;
+    return `The build failed: ${failureReason(run.failedReason, SEO_BUILD_FAILURES)}. Spent ${spentText(run)}.`;
   }
   return seoBuildProgressText(run);
 };

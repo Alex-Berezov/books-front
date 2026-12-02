@@ -15,6 +15,7 @@ import {
   SEO_TARGET_LABELS,
   SEO_TIERS,
   seoLabel,
+  providersLabel,
   volumeSourceLabel,
 } from './seoCore.utils';
 import { SeoCoreBuildPanel } from './SeoCoreBuildPanel';
@@ -98,7 +99,7 @@ const SeoTabContent: FC<{ versionId: string; isAdmin: boolean; lang: SupportedLa
 
       <p className={styles.summary} data-testid="seo-summary">
         State: {coreStateLabel(data, run?.status === 'building')}. Frequency source:{' '}
-        {volumeSourceLabel(data)}. Keywords: {data.total}
+        {volumeSourceLabel(data)}. Next build: {providersLabel(data)}. Keywords: {data.total}
         {counts.length > 0 &&
           ` (${counts.map((s) => `${seoLabel(SEO_TARGET_LABELS, s.target)}: ${s.keywords.length}`).join('; ')})`}
         .

@@ -13,6 +13,11 @@ import type {
   SeoKeyword,
   SeoKeywordEntity,
   SeoKeywordOrigin,
+  SeoProviders,
+  SeoCoreWrite,
+  SeoCoreWriteEstimate,
+  SeoCoreWriteStep,
+  LlmMoney,
   SeoTarget,
   SeoVolumeTier,
   UpdateSeoKeywordRequest,
@@ -79,6 +84,7 @@ const DTOS: Record<string, DtoShape> = {
       'builtAt',
       'gscSyncedAt',
       'lastCostUsd',
+      'providers',
       'sections',
       'total',
       'versionId',
@@ -88,12 +94,19 @@ const DTOS: Record<string, DtoShape> = {
       'builtAt',
       'gscSyncedAt',
       'lastCostUsd',
+      'providers',
       'sections',
       'total',
       'versionId',
       'volumeSource',
     ],
     nullable: ['builtAt', 'gscSyncedAt', 'lastCostUsd', 'volumeSource'],
+  },
+  // F09-4, решение `F09 | F09-4` Q1: состояние источников без значений ключей.
+  SeoProvidersDto: {
+    keys: ['gsc', 'volume'],
+    required: ['gsc', 'volume'],
+    nullable: [],
   },
   SeoCoreSectionDto: {
     keys: ['keywords', 'target'],
@@ -211,9 +224,14 @@ describe('контракт SEO-ядра (F09-1)', () => {
       builtAt: ISODate | null;
       volumeSource: string | null;
       lastCostUsd: number | null;
+      providers: SeoProviders;
       gscSyncedAt: ISODate | null;
       total: number;
       sections: SeoCoreSection[];
+    }>();
+    expectTypeOf<SeoProviders>().toEqualTypeOf<{
+      volume: 'dataforseo' | 'estimate';
+      gsc: boolean;
     }>();
     expectTypeOf<SeoCoreSection>().toEqualTypeOf<{ target: SeoTarget; keywords: SeoKeyword[] }>();
     expectTypeOf<SeoKeywordEntity>().toEqualTypeOf<{ id: string; key: string; name: string }>();
@@ -235,6 +253,18 @@ describe('контракт SEO-ядра (F09-1)', () => {
       noPage: boolean;
     }>();
     expectTypeOf<SeoBulkResult>().toEqualTypeOf<{ updated: number }>();
+    // F09-4: поля хода, по которым вкладка пишет траты DataForSEO и пометки шага.
+    expectTypeOf<SeoCoreWriteEstimate['providerUsd']>().toEqualTypeOf<LlmMoney>();
+    expectTypeOf<SeoCoreWrite['providerCostUsd']>().toEqualTypeOf<LlmMoney>();
+    expectTypeOf<SeoCoreWriteStep['note']>().toEqualTypeOf<string | null>();
+    for (const [dto, field] of [
+      ['SeoCoreWriteEstimateDto', 'providerUsd'],
+      ['SeoCoreWriteDto', 'providerCostUsd'],
+      ['SeoCoreWriteStepDto', 'note'],
+    ] as const) {
+      expect(schemas[dto].required).toContain(field);
+    }
+    expect(schemas.SeoCoreWriteStepDto.properties?.note?.nullable).toBe(true);
   });
 
   it('типы тел запросов фронта: те же поля и та же обязательность', () => {

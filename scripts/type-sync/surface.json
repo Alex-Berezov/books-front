@@ -5981,10 +5981,12 @@
       "draft.operation.spentUsd",
       "draft.operation.status",
       "draft.operation.updatedAt",
+      "draft.providerCostUsd",
       "draft.status",
       "draft.steps",
       "draft.steps[].count",
       "draft.steps[].name",
+      "draft.steps[].note",
       "draft.steps[].status",
       "draft.updatedAt"
     ]
@@ -5994,6 +5996,7 @@
     "hasResponseSchema": true,
     "fields": [
       "batches",
+      "providerUsd",
       "queries",
       "stageUsd",
       "suggestedLimitUsd"
@@ -7483,6 +7486,9 @@
       "builtAt",
       "gscSyncedAt",
       "lastCostUsd",
+      "providers",
+      "providers.gsc",
+      "providers.volume",
       "sections",
       "sections[].keywords",
       "sections[].keywords[].editorLocked",
@@ -10462,6 +10468,7 @@
       "places[].key",
       "places[].name",
       "plannedSections",
+      "providerCostUsd",
       "sectionsDone",
       "status",
       "steps",
@@ -10477,6 +10484,7 @@
       "steps[].key",
       "steps[].kind",
       "steps[].name",
+      "steps[].note",
       "steps[].outcome",
       "steps[].remarks",
       "steps[].remarks[].by",
@@ -16031,10 +16039,12 @@
       "operation.spentUsd",
       "operation.status",
       "operation.updatedAt",
+      "providerCostUsd",
       "status",
       "steps",
       "steps[].count",
       "steps[].name",
+      "steps[].note",
       "steps[].status",
       "updatedAt"
     ]

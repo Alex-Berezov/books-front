@@ -45,6 +45,7 @@ const core: SeoCore = {
   builtAt: null,
   volumeSource: null,
   lastCostUsd: null,
+  providers: { volume: 'estimate', gsc: false },
   gscSyncedAt: null,
   total: 4,
   sections: [{ target: 'summary', keywords: [kw('a'), kw('b'), kw('c'), kw('d')] }],

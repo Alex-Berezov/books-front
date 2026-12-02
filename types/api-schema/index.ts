@@ -796,6 +796,7 @@ export type {
   SeoKeyword,
   SeoKeywordEntity,
   SeoKeywordOrigin,
+  SeoProviders,
   SeoTarget,
   SeoVolumeTier,
   UpdateSeoKeywordRequest,

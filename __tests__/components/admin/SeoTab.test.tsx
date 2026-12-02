@@ -6,7 +6,7 @@ import { SeoTab } from '@/components/admin/books/SeoTab';
 import { SeoBulkBar } from '@/components/admin/books/SeoTab/SeoBulkBar';
 import { useSeoTab } from '@/components/admin/books/SeoTab/useSeoTab';
 import { ApiError } from '@/types/api';
-import type { SeoCore, SeoKeyword } from '@/types/api-schema';
+import type { SeoCore, SeoCoreWriteState, SeoKeyword } from '@/types/api-schema';
 
 /**
  * F09-2: вкладка «SEO» — настоящие вкладка и хук вкладки, подменены только хуки API. Перечитывание
@@ -32,7 +32,8 @@ const kw = (id: string, phrase: string, volume: number | null = null): SeoKeywor
 });
 
 const api = vi.hoisted(() => ({
-  core: null as unknown,
+  // Ответы хуков с типами настоящих ответов: фикстура не той формы краснеет в tsc (хвост F09-3).
+  core: null as SeoCore | null | undefined,
   coreError: null as Error | null,
   coreFetching: false,
   pending: false,
@@ -41,7 +42,7 @@ const api = vi.hoisted(() => ({
   bulk: vi.fn(),
   add: vi.fn(),
   csv: vi.fn(),
-  run: undefined as unknown,
+  run: undefined as SeoCoreWriteState | undefined,
   runReads: vi.fn(),
   coreReads: vi.fn(),
   worldError: null as Error | null,
@@ -78,9 +79,9 @@ vi.mock('@/api/hooks/useSeoCore', () => {
     invalidateSeoCore: vi.fn(),
     useSeoCoreWriteEstimate: () => ({ data: undefined, isFetching: false, isError: false }),
     useSeoCoreWriteActions: () => ({
-      start: { mutate: vi.fn(), isPending: false, error: null },
-      resume: { mutate: vi.fn(), isPending: false, error: null },
-      discard: { mutate: vi.fn(), isPending: false, error: null },
+      start: { mutate: vi.fn(), reset: vi.fn(), isPending: false, error: null },
+      resume: { mutate: vi.fn(), reset: vi.fn(), isPending: false, error: null },
+      discard: { mutate: vi.fn(), reset: vi.fn(), isPending: false, error: null },
     }),
     useAddSeoKeyword: () => idle(api.add),
     useUpdateSeoKeyword: () => idle(api.update),
@@ -94,6 +95,7 @@ const makeCore = (over: Partial<SeoCore> = {}): SeoCore => ({
   builtAt: null,
   volumeSource: null,
   lastCostUsd: null,
+  providers: { volume: 'estimate', gsc: false },
   gscSyncedAt: null,
   total: 3,
   sections: [
@@ -170,15 +172,32 @@ describe('SeoTab', () => {
     api.run = {
       draft: {
         id: 'd1',
+        bookVersionId: 'v1',
         status: 'building',
-        operation: { id: 'op1', status: 'active', pauseReason: null },
+        language: 'en',
+        failedReason: null,
+        operation: {
+          id: 'op1',
+          kind: 'draft',
+          status: 'active',
+          pauseReason: null,
+          bookVersionId: 'v1',
+          limitUsd: '0.10000000',
+          reservedUsd: '0.00000000',
+          spentUsd: '0.00000000',
+          createdAt: '2026-11-30T10:00:00.000Z',
+          updatedAt: '2026-11-30T10:00:00.000Z',
+        },
         steps: [
-          { name: 'seed', status: 'done', count: 10 },
-          { name: 'expand', status: 'pending', count: null },
+          { name: 'seed', status: 'done', count: 10, note: null },
+          { name: 'expand', status: 'pending', count: null, note: null },
         ],
         batches: 0,
         batchesDone: 0,
         costUsd: '0.00000000',
+        providerCostUsd: '0.00000000',
+        createdAt: '2026-11-30T10:00:00.000Z',
+        updatedAt: '2026-11-30T10:00:00.000Z',
       },
     };
     render(<SeoTab versionId="v1" isEditor isAdmin lang="en" />, { wrapper: withClient });
@@ -283,6 +302,19 @@ describe('SeoTab', () => {
     render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     expect(summaryText()).toContain('Built');
     expect(summaryText()).toContain('DataForSEO');
+  });
+
+  // F09-4: шапка различает источник последней сборки и источники следующей.
+  it('the summary names the last source and the sources of the next build', () => {
+    api.core = makeCore({
+      builtAt: '2026-11-30T10:00:00.000Z',
+      volumeSource: 'estimate',
+      providers: { volume: 'dataforseo', gsc: true },
+    });
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
+    expect(summaryText()).toContain(
+      'Frequency source: estimate (model). Next build: Volume: DataForSEO; GSC: on.'
+    );
   });
 
   it('says «Not built» for a core without builtAt', () => {

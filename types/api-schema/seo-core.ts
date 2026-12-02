@@ -69,11 +69,22 @@ export interface SeoCoreSection {
   keywords: SeoKeyword[];
 }
 
+/** Источники ядра сейчас (`F09-4`): по факту ключей на сервере, без их значений. */
+export interface SeoProviders {
+  /** `dataforseo` — частоту меряет DataForSEO; `estimate` — группу частоты оценивает модель. */
+  volume: 'dataforseo' | 'estimate';
+  /** Ключ и свойство Search Console заданы. */
+  gsc: boolean;
+}
+
 export interface SeoCore {
   versionId: string;
   builtAt: ISODate | null;
+  /** Чем мерили частоту в последней сборке: `dataforseo` | `estimate`. */
   volumeSource: string | null;
+  /** Траты последней сборки, USD: модель и DataForSEO вместе. */
   lastCostUsd: number | null;
+  providers: SeoProviders;
   gscSyncedAt: ISODate | null;
   total: number;
   /** Все восемь разделов, в порядке `product.md` §1. */
@@ -108,6 +119,8 @@ export interface SeoCoreWriteEstimate {
   /** Вызовов разметки (пакеты по 100). */
   batches: number;
   stageUsd: LlmMoney;
+  /** DataForSEO сверху (подсказки и частота во всех регионах), не выше потолка $0.30; без ключа — 0. */
+  providerUsd: LlmMoney;
   suggestedLimitUsd: LlmMoney;
 }
 
@@ -118,6 +131,15 @@ export interface SeoCoreWriteStep {
   /** `skipped` — частота: провайдера нет, группу даёт разметка моделью. */
   status: 'pending' | 'done' | 'skipped';
   count: number | null;
+  /**
+   * Пометки шага (`F09-4`), через запятую: `suggestions_ceiling` — подсказки DataForSEO пропущены
+   * потолком; `volume_none_fit` — ни одна фраза не влезла в потолок, ничего не спрошено;
+   * `volume_partial` — часть фраз не спрашивали (потолок $0.30 или отказ позднего куска);
+   * `volume_region_failed:<страна>` — регион без данных, частота по другому; `volume_provider_failed`
+   * — DataForSEO отказал на позднем куске, замеренное сохранено; `SEO_PROVIDER_FAILED:<GSC|DataForSEO>`
+   * — отказ этого провайдера, шаг не прошёл (снимается после удачного шага).
+   */
+  note: string | null;
 }
 
 /** Ход «Build SEO core»: шаги, пакеты разметки, траты; ядро — `GET .../seo-core`. */
@@ -132,6 +154,8 @@ export interface SeoCoreWrite {
   batches: number;
   batchesDone: number;
   costUsd: LlmMoney;
+  /** Траты хода на DataForSEO (`F09-4`): вне лимита LLM, под потолком $0.30. */
+  providerCostUsd: LlmMoney;
   createdAt: ISODate;
   updatedAt: ISODate;
 }

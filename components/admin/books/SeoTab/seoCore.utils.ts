@@ -57,7 +57,7 @@ export const SEO_ORIGIN_LABELS: Record<SeoKeywordOrigin, string> = {
 };
 
 /**
- * Limits of the backend DTO (`books/src/modules/seo-core/dto/update-seo-keyword.dto.ts`,
+ * Limits of the backend DTO (`books/src/modules/seo-core/seo-core.limits.ts`,
  * `SEO_CORE_LIMITS`): a longer value is refused with 400 as a whole.
  */
 export const SEO_LIMITS = { phrase: 200, excludeReason: 64, bulkIds: 500 } as const;
@@ -88,10 +88,12 @@ export const coreStateLabel = (
   return `Built ${at}`;
 };
 
-/** Sources of `SeoCore.volumeSource` (`tech.md` §2) in the words of `product.md` §5. */
+/**
+ * Sources of `SeoCore.volumeSource` (`tech.md` §2) in the words of `product.md` §5. GSC does not
+ * measure the volume (decision `F09 | F09-4` Q1): its numbers are the GSC column.
+ */
 const VOLUME_SOURCE_LABELS: Record<string, string> = {
   dataforseo: 'DataForSEO',
-  gsc: 'GSC',
   estimate: 'estimate (model)',
 };
 
@@ -99,6 +101,18 @@ const VOLUME_SOURCE_LABELS: Record<string, string> = {
 export const volumeSourceLabel = (core: Pick<SeoCore, 'volumeSource'>): string => {
   if (!core.volumeSource) return 'none (no build yet)';
   return VOLUME_SOURCE_LABELS[core.volumeSource] ?? core.volumeSource;
+};
+
+/**
+ * Sources available now (`F09-4`): what the next build measures with. A server older than the front
+ * does not send `providers` (L-011): the label says so instead of crashing the tab.
+ */
+export const providersLabel = (core: Pick<SeoCore, 'providers'>): string => {
+  const providers = core.providers as SeoCore['providers'] | undefined;
+  if (!providers) return 'unknown';
+  // A source the front does not know yet (newer backend) is shown by its code, not as «undefined».
+  const volume = VOLUME_SOURCE_LABELS[providers.volume] ?? providers.volume;
+  return `Volume: ${volume}; GSC: ${providers.gsc ? 'on' : 'off'}`;
 };
 
 export type SeoTierFilter = SeoVolumeTier | 'none' | 'all';

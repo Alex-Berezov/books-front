@@ -5,8 +5,10 @@ import {
   frequencyLabel,
   isPickReady,
   pickRequest,
+  providersLabel,
   seoErrorText,
   SEO_NO_FILTERS,
+  volumeSourceLabel,
 } from '@/components/admin/books/SeoTab/seoCore.utils';
 import { ApiError } from '@/types/api';
 import type { SeoCoreSection, SeoKeyword } from '@/types/api-schema';
@@ -38,15 +40,47 @@ describe('frequencyLabel', () => {
   });
 });
 
+// F09-4, решение `F09 | F09-4` Q1: источник частоты последней сборки и источники следующей.
+describe('volume sources', () => {
+  it('the last build: DataForSEO or the estimate; GSC is not a volume source', () => {
+    expect(volumeSourceLabel({ volumeSource: null })).toBe('none (no build yet)');
+    expect(volumeSourceLabel({ volumeSource: 'dataforseo' })).toBe('DataForSEO');
+    expect(volumeSourceLabel({ volumeSource: 'estimate' })).toBe('estimate (model)');
+    // неизвестное значение показывается как есть (`gsc` больше не источник частоты, Q1)
+    expect(volumeSourceLabel({ volumeSource: 'something-new' })).toBe('something-new');
+  });
+
+  it.each([
+    [{ volume: 'estimate', gsc: false }, 'Volume: estimate (model); GSC: off'],
+    [{ volume: 'dataforseo', gsc: false }, 'Volume: DataForSEO; GSC: off'],
+    [{ volume: 'estimate', gsc: true }, 'Volume: estimate (model); GSC: on'],
+    [{ volume: 'dataforseo', gsc: true }, 'Volume: DataForSEO; GSC: on'],
+  ] as const)('the next build with %j: %s', (providers, text) => {
+    expect(providersLabel({ providers })).toBe(text);
+  });
+
+  it('an older server without providers: «unknown», not a crash (L-011)', () => {
+    expect(providersLabel({} as Parameters<typeof providersLabel>[0])).toBe('unknown');
+  });
+
+  // Ревью круг 5: источник, которого фронт ещё не знает, — своим кодом, не «undefined».
+  it('a volume source the front does not know is shown by its code', () => {
+    const providers = { volume: 'something-new', gsc: false } as unknown as Parameters<
+      typeof providersLabel
+    >[0]['providers'];
+    expect(providersLabel({ providers })).toBe('Volume: something-new; GSC: off');
+  });
+});
+
 describe('coreStateLabel', () => {
   it('tells «not built», a template seed and a build apart', () => {
     expect(coreStateLabel({ builtAt: null, volumeSource: null })).toBe('Not built');
     expect(coreStateLabel({ builtAt: '2026-11-30T10:00:00Z', volumeSource: null })).toContain(
       'Templates only'
     );
-    expect(coreStateLabel({ builtAt: '2026-11-30T10:00:00Z', volumeSource: 'gsc' })).toContain(
-      'Built'
-    );
+    expect(
+      coreStateLabel({ builtAt: '2026-11-30T10:00:00Z', volumeSource: 'dataforseo' })
+    ).toContain('Built');
   });
 });
 
