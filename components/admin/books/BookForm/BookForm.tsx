@@ -34,6 +34,8 @@ export const BookForm: FC<BookFormProps> = (props) => {
     onSubmit,
     isSubmitting = false,
     id,
+    prefill,
+    onPrefillCleared,
   } = props;
 
   // 🔴 Язык по умолчанию - первый свободный, а не язык админки.
@@ -61,6 +63,8 @@ export const BookForm: FC<BookFormProps> = (props) => {
     initialData,
     initialTitle,
     initialAuthor,
+    prefill,
+    onPrefillCleared,
   });
 
   const [issues, setIssues] = useState<FormFieldIssue[]>([]);

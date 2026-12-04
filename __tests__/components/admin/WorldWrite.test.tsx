@@ -1136,4 +1136,40 @@ describe('WorldWrite (F08-4b)', () => {
       expect(hooks.invalidateWorld).toHaveBeenCalledTimes(1);
     });
   });
+
+  // F09-6 (решение `F09 | F09-6` Q7): сводка мира — по страницам сущностей, заголовок — имя
+  // сущности из данных хода; ключ — только когда имени в ходе нет.
+  describe('SEO coverage by entity pages (F09-6)', () => {
+    const coverage = (primaryUsed: number, primaryTotal: number) => ({
+      primaryUsed,
+      primaryTotal,
+      keywords: [],
+      warnings: [],
+    });
+
+    it('a ready run lists one summary per entity page, titled by the name of the run', () => {
+      hooks.run = run({
+        seoCoverage: [
+          { entityKey: 'anna', ...coverage(2, 3) },
+          { entityKey: 'gone', ...coverage(0, 1) },
+        ],
+      });
+      view();
+      expect(screen.getByTestId('seo-coverage-anna')).toHaveTextContent(
+        'Anna: Main keys used: 2 of 3'
+      );
+      expect(screen.getByTestId('seo-coverage-gone')).toHaveTextContent(
+        'gone: Main keys used: 0 of 1'
+      );
+    });
+
+    it('a ready run without the field — «SEO core: none»; a failed one — no summary', () => {
+      const { unmount } = view();
+      expect(screen.getByTestId('seo-coverage')).toHaveTextContent('SEO core: none');
+      unmount();
+      hooks.run = run({ status: 'failed', failedReason: 'DRAFT_CANCELLED' });
+      view();
+      expect(screen.queryByTestId('seo-coverage')).toBeNull();
+    });
+  });
 });

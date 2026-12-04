@@ -11,9 +11,11 @@ import {
 import { isServerFailure } from '@/lib/admin/request-errors';
 import type { SeoFilters } from './seoCore.utils';
 import type { SeoRowAction } from './SeoTab.types';
-import type { SeoKeyword, UpdateSeoKeywordRequest } from '@/types/api-schema';
+import type { SeoKeyword, SeoPlacementRequest } from '@/types/api-schema';
 import {
   filterSections,
+  sectionEmptyText,
+  sectionUsage,
   SEO_LIMITS,
   SEO_NO_FILTERS,
   seoErrorText,
@@ -40,6 +42,22 @@ export const useSeoTab = (versionId: string) => {
   const sections = useMemo(
     () => (data ? filterSections(data.sections, filters) : []),
     [data, filters]
+  );
+
+  // Счётчики главных — по всему разделу ядра, а не по отфильтрованному списку.
+  const usage = useMemo(
+    () => new Map((data?.sections ?? []).map((s) => [s.target, sectionUsage(s)] as const)),
+    [data]
+  );
+  // Пустой список раздела под фильтром «Not used in text» — тоже по всему разделу.
+  const emptyText = useMemo(
+    () =>
+      new Map(
+        (data?.sections ?? []).map(
+          (s) => [s.target, sectionEmptyText(s, { unused: filters.unused })] as const
+        )
+      ),
+    [data, filters.unused]
   );
 
   // A selection keeps only the rows on screen: a re-read drops gone rows, a filter drops hidden
@@ -71,7 +89,7 @@ export const useSeoTab = (versionId: string) => {
   const updateKeyword = update.mutateAsync;
   /** A moved row leaves the selection: a later bulk action must not move it back. */
   const moveOne = useCallback(
-    async (id: string, data: UpdateSeoKeywordRequest) => {
+    async (id: string, data: SeoPlacementRequest) => {
       const ok = await run(() => updateKeyword({ id, data }));
       if (ok) {
         setSelected((prev) => {
@@ -109,6 +127,8 @@ export const useSeoTab = (versionId: string) => {
   return {
     core,
     sections,
+    usage,
+    emptyText,
     filters,
     setFilters,
     selected,
@@ -120,13 +140,13 @@ export const useSeoTab = (versionId: string) => {
     setRowAction,
     retryLoad: () => void core.refetch(),
     exportCsv: () => run(() => download.mutateAsync()),
-    addKeyword: (phrase: string, data: UpdateSeoKeywordRequest) =>
+    addKeyword: (phrase: string, data: SeoPlacementRequest) =>
       run(() => add.mutateAsync({ phrase, ...data })),
     moveOne,
     /** Over `SEO_LIMITS.bulkIds` the server refuses the whole request: the bar blocks it first. */
     tooManySelected: selected.size > SEO_LIMITS.bulkIds,
     /** Success drops the rows sent; rows ticked while the request ran stay selected. */
-    moveSelected: async (data: UpdateSeoKeywordRequest) => {
+    moveSelected: async (data: SeoPlacementRequest) => {
       if (selected.size > SEO_LIMITS.bulkIds) return false;
       const ids = [...selected];
       const ok = await run(() => bulk.mutateAsync({ ...data, ids }));

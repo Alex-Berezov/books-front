@@ -7,7 +7,13 @@
  * the run becomes ready (`SeoCoreBuildPanel`).
  */
 
-import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  type QueryClient,
+  type QueryKey,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { discardContentDraftRun } from '@/api/endpoints/admin/content-draft';
 import { resumeLlmOperation } from '@/api/endpoints/admin/llm';
 import {
@@ -17,13 +23,16 @@ import {
   getSeoCore,
   getSeoCoreWrite,
   getSeoCoreWriteEstimate,
+  getSeoMetaWrite,
+  getSeoMetaWriteEstimate,
   startSeoCoreWrite,
+  startSeoMetaWrite,
   updateSeoKeyword,
 } from '@/api/endpoints/admin/seoCore';
 import type {
   AddSeoKeywordRequest,
   BulkSeoKeywordsRequest,
-  SeoCoreWriteState,
+  LlmOperation,
   UpdateSeoKeywordRequest,
 } from '@/types/api-schema';
 import { CONTENT_DRAFT_LOCAL_CODES, draftRunRefetchInterval } from './draftKeys';
@@ -33,17 +42,50 @@ export const seoCoreQueryKeys = {
   core: (versionId: string) => [...seoCoreQueryKeys.all, versionId] as const,
   run: (versionId: string) => [...seoCoreQueryKeys.all, 'run', versionId] as const,
   estimate: (versionId: string) => [...seoCoreQueryKeys.all, 'estimate', versionId] as const,
+  metaRun: (versionId: string) => [...seoCoreQueryKeys.all, 'meta-run', versionId] as const,
+  metaEstimate: (versionId: string) =>
+    [...seoCoreQueryKeys.all, 'meta-estimate', versionId] as const,
 };
 
 /**
- * Re-read while the run is built with an active operation — the shared rule of the runs
- * (`draftRunRefetchInterval`); the SEO core run has no regenerations, its items are empty.
+ * Re-read a step run of the SEO tab (the core build, the meta run) while it is built with an active
+ * operation — the shared rule of the runs (`draftRunRefetchInterval`); such runs have no
+ * regenerations, their items are empty.
  */
-export const seoCoreWriteRefetchInterval = (
-  state: SeoCoreWriteState | undefined,
+export const seoRunRefetchInterval = (
+  state: { draft: { status: string; operation: Pick<LlmOperation, 'status'> } | null } | undefined,
   failed = false
 ): number | false =>
   draftRunRefetchInterval(state?.draft ? { ...state.draft, items: [] } : null, failed);
+
+/**
+ * Start, «Continue» of a paused operation and the cancel of a step run of the SEO tab: each re-reads
+ * the run; `afterDiscard` — what else a cancel re-reads (a step may have written already).
+ */
+const useSeoRunActions = (
+  runKey: QueryKey,
+  startRun: (data: { limitUsd?: string }) => Promise<unknown>,
+  afterDiscard?: (queryClient: QueryClient) => Promise<unknown>
+) => {
+  const queryClient = useQueryClient();
+  const reread = () => queryClient.invalidateQueries({ queryKey: runKey });
+  const start = useMutation({
+    mutationFn: startRun,
+    onSettled: reread,
+    meta: CONTENT_DRAFT_LOCAL_CODES,
+  });
+  const resume = useMutation({
+    mutationFn: ({ id, limitUsd }: { id: string; limitUsd?: string }) =>
+      resumeLlmOperation(id, limitUsd),
+    meta: CONTENT_DRAFT_LOCAL_CODES,
+    onSettled: reread,
+  });
+  const discard = useMutation({
+    mutationFn: (id: string) => discardContentDraftRun(id),
+    onSettled: () => Promise.all([reread(), afterDiscard?.(queryClient)]),
+  });
+  return { start, resume, discard };
+};
 
 export const useSeoCoreWrite = (versionId: string, enabled: boolean) =>
   useQuery({
@@ -51,7 +93,7 @@ export const useSeoCoreWrite = (versionId: string, enabled: boolean) =>
     queryFn: () => getSeoCoreWrite(versionId),
     enabled,
     refetchInterval: (query) =>
-      seoCoreWriteRefetchInterval(query.state.data, query.state.status === 'error'),
+      seoRunRefetchInterval(query.state.data, query.state.status === 'error'),
   });
 
 /** The estimate goes only while the start dialog is open. */
@@ -65,29 +107,45 @@ export const useSeoCoreWriteEstimate = (versionId: string, enabled: boolean) =>
     meta: CONTENT_DRAFT_LOCAL_CODES,
   });
 
-/** Start, «Continue» of a paused operation and the cancel of the run: each re-reads the run. */
-export const useSeoCoreWriteActions = (versionId: string) => {
-  const queryClient = useQueryClient();
-  const reread = () => queryClient.invalidateQueries({ queryKey: seoCoreQueryKeys.run(versionId) });
-  const start = useMutation({
-    mutationFn: (data: { limitUsd?: string }) => startSeoCoreWrite(versionId, data),
-    onSettled: reread,
-    meta: CONTENT_DRAFT_LOCAL_CODES,
-  });
-  const resume = useMutation({
-    mutationFn: ({ id, limitUsd }: { id: string; limitUsd?: string }) =>
-      resumeLlmOperation(id, limitUsd),
-    meta: CONTENT_DRAFT_LOCAL_CODES,
-    onSettled: reread,
-  });
-  const discard = useMutation({
-    mutationFn: (id: string) => discardContentDraftRun(id),
+/** Start, «Continue» and the cancel of the core build. */
+export const useSeoCoreWriteActions = (versionId: string) =>
+  useSeoRunActions(
+    seoCoreQueryKeys.run(versionId),
+    (data) => startSeoCoreWrite(versionId, data),
     // Отмена могла прийти, когда шаг записи уже закоммитил ядро: перечитываются и ход, и ядро
     // (отброшенный ход из ответа «последний ход» уходит, панель смену статуса не увидит).
-    onSettled: () => Promise.all([reread(), invalidateSeoCore(queryClient, versionId)]),
+    (queryClient) => invalidateSeoCore(queryClient, versionId)
+  );
+
+/** «Generate meta from core» (F09-6, admin only): the latest run, re-read while it is built. */
+export const useSeoMetaWrite = (versionId: string, enabled: boolean) =>
+  useQuery({
+    queryKey: seoCoreQueryKeys.metaRun(versionId),
+    queryFn: () => getSeoMetaWrite(versionId),
+    enabled,
+    refetchInterval: (query) =>
+      seoRunRefetchInterval(query.state.data, query.state.status === 'error'),
   });
-  return { start, resume, discard };
-};
+
+/** The meta estimate goes only while the start dialog is open; 409 is answered on the spot. */
+export const useSeoMetaWriteEstimate = (versionId: string, enabled: boolean) =>
+  useQuery({
+    queryKey: seoCoreQueryKeys.metaEstimate(versionId),
+    queryFn: () => getSeoMetaWriteEstimate(versionId),
+    enabled,
+    retry: false,
+    staleTime: 0,
+    meta: CONTENT_DRAFT_LOCAL_CODES,
+  });
+
+/**
+ * Start, «Continue» and the cancel of the meta run. The run writes neither the version nor the core,
+ * so nothing else is re-read.
+ */
+export const useSeoMetaWriteActions = (versionId: string) =>
+  useSeoRunActions(seoCoreQueryKeys.metaRun(versionId), (data) =>
+    startSeoMetaWrite(versionId, data)
+  );
 
 export const useSeoCore = (versionId: string) =>
   useQuery({

@@ -4,7 +4,7 @@ import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-li
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   seoCoreQueryKeys,
-  seoCoreWriteRefetchInterval,
+  seoRunRefetchInterval,
   useSeoCoreWrite,
   useSeoCoreWriteActions,
 } from '@/api/hooks/useSeoCore';
@@ -104,20 +104,21 @@ describe('seoBuild texts', () => {
 
   // L-011: фронт уехал раньше бэкенда — нет новых полей, вкладка не падает.
   it('an older server without the F09-4 fields: no DataForSEO share, no crash', () => {
-    const estimate = {
+    // Фикстуры старого ответа — типом «старый сервер» самих текстов, без приведения (шаг 6 F09-6).
+    const estimate: Parameters<typeof seoBuildEstimateText>[0] = {
       queries: 10,
       batches: 1,
       stageUsd: '0.01000000',
       suggestedLimitUsd: '0.01500000',
-    } as unknown as Parameters<typeof seoBuildEstimateText>[0];
+    };
     expect(seoBuildEstimateText(estimate)).toBe(
       'Up to 10 queries in 1 classification call, up to $0.01 (LLM; DataForSEO: $0 — no key, the model estimates the frequency group). ' +
         'Unpinned keywords are placed again; pinned ones keep their section.'
     );
-    const old = {
+    const old: Parameters<typeof seoBuildResultText>[0] = {
       ...run({ status: 'ready' }),
       providerCostUsd: undefined,
-    } as unknown as SeoCoreWrite;
+    };
     expect(seoBuildResultText(old)).toBe('Built, spent $0.0123.');
   });
 
@@ -277,15 +278,15 @@ describe('seoBuild texts', () => {
   });
 
   it('polls only while the run is built with an active operation', () => {
-    expect(seoCoreWriteRefetchInterval({ draft: run() })).toBe(4_000);
+    expect(seoRunRefetchInterval({ draft: run() })).toBe(4_000);
     expect(
-      seoCoreWriteRefetchInterval({
+      seoRunRefetchInterval({
         draft: run({ operation: { ...run().operation, status: 'paused' } }),
       })
     ).toBe(false);
-    expect(seoCoreWriteRefetchInterval({ draft: run({ status: 'ready' }) })).toBe(false);
-    expect(seoCoreWriteRefetchInterval({ draft: null })).toBe(false);
-    expect(seoCoreWriteRefetchInterval({ draft: run() }, true)).toBe(false);
+    expect(seoRunRefetchInterval({ draft: run({ status: 'ready' }) })).toBe(false);
+    expect(seoRunRefetchInterval({ draft: null })).toBe(false);
+    expect(seoRunRefetchInterval({ draft: run() }, true)).toBe(false);
   });
 });
 

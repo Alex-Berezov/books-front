@@ -1,4 +1,5 @@
 import type { bookVersionBaseSchema } from './bookVersionSchema';
+import type { BookFormPrefill } from './seoPrefill';
 import type { SupportedLang } from '@/lib/i18n/lang';
 import type { BookVersionDetail } from '@/types/api-schema';
 import type { z } from 'zod';
@@ -33,4 +34,14 @@ export interface BookFormProps {
   isSubmitting?: boolean;
   /** Form ID for external submission */
   id?: string;
+  /**
+   * Values taken from the «Generate meta from core» proposal (F09-6): put into the form over the
+   * loaded version, not saved — the editor saves with the usual button.
+   */
+  prefill?: BookFormPrefill | null;
+  /**
+   * A re-read of the version reset the form over an applied proposal: the page drops it, so a new
+   * mount of the form does not put the stale proposal in again.
+   */
+  onPrefillCleared?: () => void;
 }

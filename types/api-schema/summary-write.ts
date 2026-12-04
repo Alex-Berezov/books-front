@@ -9,6 +9,7 @@
 import type { SupportedLang } from './common';
 import type { ContentDraftStatus } from './content-draft';
 import type { LlmMoney, LlmOperation } from './llm';
+import type { SeoCoverage } from './seo-core';
 import type { CompareContextLine, DossierContextLine } from './translation';
 
 /** Ответ `GET /admin/versions/:id/drafts/summary_write/estimate`. */
@@ -131,6 +132,11 @@ export interface SummaryWrite {
   items: SummaryWriteItem[];
   /** Разделы, чьё предложение меняет главы читалки: «Accept all» откажет `ACCEPT_ALL_CHAPTER_CHANGE`. */
   chapterChanges: number[];
+  /**
+   * Покрытие ключей SEO-ядра раздела в тексте хода и предупреждения переспама (`F09-5`, `F09-6`);
+   * поля нет — у хода не было ключей («SEO core: none»).
+   */
+  seoCoverage?: SeoCoverage;
   createdAt: string;
   updatedAt: string;
 }

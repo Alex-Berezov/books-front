@@ -38,6 +38,7 @@ const kw = (id: string): SeoKeyword => ({
   gscPosition: null,
   editorLocked: false,
   noPage: false,
+  usage: null,
 });
 
 const core: SeoCore = {

@@ -22,6 +22,7 @@ import type {
 import type { SupportedLang } from './common';
 import type { ContentDraftStatus } from './content-draft';
 import type { LlmMoney, LlmOperation } from './llm';
+import type { SeoCoverage } from './seo-core';
 import type { CompareContextLine, DossierContextLine } from './translation';
 
 /** Ответ `GET /admin/versions/:id/drafts/analysis_write/estimate`. */
@@ -225,6 +226,11 @@ export interface AnalysisWrite {
   droppedQuotes: AnalysisWriteDroppedQuote[];
   /** Источники шага 5, выкинутые кодом. */
   droppedSources: AnalysisWriteDroppedSource[];
+  /**
+   * Покрытие ключей SEO-ядра раздела в тексте хода и предупреждения переспама (`F09-5`, `F09-6`);
+   * поля нет — у хода не было ключей («SEO core: none»).
+   */
+  seoCoverage?: SeoCoverage;
   createdAt: string;
   updatedAt: string;
 }

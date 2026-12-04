@@ -13,6 +13,7 @@ import type {
   ExpectedRow,
   SaveBookAnalysisRequest,
 } from '@/types/api-schema';
+import { invalidateSeoCore } from './useSeoCore';
 
 export const analysisKeys = {
   all: ['analyses'] as const,
@@ -57,6 +58,9 @@ export const useSaveBookAnalysis = () => {
         queryClient.setQueryData(analysisKeys.detail(variables.versionId), data.analysis);
       }
       void queryClient.invalidateQueries({ queryKey: analysisKeys.detail(variables.versionId) });
+      // Бэкенд пересчитывает отметки `usage` ядра после ручной записи текста (F09-5): колонка
+      // «Usage» на вкладке «SEO» перечитывает ядро (F09-6).
+      void invalidateSeoCore(queryClient, variables.versionId);
     },
   });
 };

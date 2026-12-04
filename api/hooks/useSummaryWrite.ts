@@ -28,6 +28,7 @@ import {
 } from './draftKeys';
 import { summaryKeys } from './useBookSummary';
 import { useContentDraftActions } from './useContentDraftActions';
+import { invalidateSeoCore } from './useSeoCore';
 
 export { isRegenPaused, isRegenRunning, summaryWriteKeys } from './draftKeys';
 
@@ -69,7 +70,11 @@ export const useSummaryWriteEstimate = (versionId: string, enabled: boolean) =>
  */
 export const useSummaryWriteActions = (versionId: string) => {
   const queryClient = useQueryClient();
-  /** Разделы этой версии: список и тексты разделов из него (раскрытые карточки). */
+  /**
+   * Разделы этой версии: список и тексты разделов из него (раскрытые карточки). Запись текста
+   * пересчитывает `usage` ключей ядра (решение `F09 | F09-5 круг 1` S8): ядро версии — тоже,
+   * точечно, без хода ядра и хода меты.
+   */
   const refreshFields = useCallback(() => {
     const list = queryClient.getQueryData<BookSummarySectionList>(summaryKeys.sections(versionId));
     return Promise.all([
@@ -77,6 +82,7 @@ export const useSummaryWriteActions = (versionId: string) => {
       ...(list?.sections ?? []).map((section) =>
         queryClient.invalidateQueries({ queryKey: summaryKeys.section(section.id) })
       ),
+      invalidateSeoCore(queryClient, versionId),
     ]);
   }, [queryClient, versionId]);
   const actions = useContentDraftActions<SummaryWrite, { confirmChapterChange?: boolean }>({

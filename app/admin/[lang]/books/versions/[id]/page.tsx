@@ -59,6 +59,9 @@ const EditBookVersionPage: FC = () => {
     isLoading,
     activeTab,
     setActiveTab,
+    formPrefill,
+    clearFormPrefill,
+    applySeoMetaProposal,
     isSubmitting,
     publishBlockedReason,
     handleSubmit,
@@ -224,6 +227,8 @@ const EditBookVersionPage: FC = () => {
                 isSubmitting={isSubmitting}
                 lang={lang}
                 onSubmit={handleSubmit}
+                prefill={formPrefill}
+                onPrefillCleared={clearFormPrefill}
               />
             }
             rightsContent={<RightsTab versionId={versionId} bookId={version.bookId} lang={lang} />}
@@ -242,7 +247,13 @@ const EditBookVersionPage: FC = () => {
               />
             }
             seoContent={
-              <SeoTab versionId={versionId} isEditor={isEditor} isAdmin={isAdmin} lang={lang} />
+              <SeoTab
+                versionId={versionId}
+                isEditor={isEditor}
+                isAdmin={isAdmin}
+                lang={lang}
+                onUseMetaProposal={applySeoMetaProposal}
+              />
             }
           />
         </div>

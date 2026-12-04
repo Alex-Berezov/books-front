@@ -1,9 +1,11 @@
 import {
   DRAFT_FAILURES,
   failureReason,
+  STEP_FAILURES,
 } from '@/components/admin/books/ContentDraft/contentDraft.utils';
 import { formatMoney } from '@/components/admin/llm-settings/LlmSettings/llmSettings.utils';
 import { operationPauseText } from '@/components/admin/translation-run/translationRun.utils';
+import type { OlderServer } from './seoCore.utils';
 import type {
   SeoCoreWrite,
   SeoCoreWriteEstimate,
@@ -44,7 +46,7 @@ const SEO_BUILD_FAILURES: Readonly<Record<string, string>> = {
   ...DRAFT_FAILURES,
   SEO_WRITE_INVALID_RESPONSE: 'the model answered out of form twice',
   SEO_WRITE_STEP_UNKNOWN: 'the stored run data is broken',
-  STEP_ERROR: 'a step failed',
+  ...STEP_FAILURES,
 };
 
 /**
@@ -104,8 +106,10 @@ const isZero = (money: string | undefined): boolean => money === undefined || Nu
  * Estimate in the start dialog: what the model gets and the upper cost of the LLM and of DataForSEO
  * (`F09-4`); without a DataForSEO key the model estimates the frequency group.
  */
-export const seoBuildEstimateText = (estimate: SeoCoreWriteEstimate): string => {
-  const providerUsd = estimate.providerUsd as string | undefined;
+export const seoBuildEstimateText = (
+  estimate: OlderServer<SeoCoreWriteEstimate, 'providerUsd'>
+): string => {
+  const { providerUsd } = estimate;
   const measured = providerUsd !== undefined && !isZero(providerUsd);
   const provider = measured
     ? `DataForSEO: up to ${formatMoney(providerUsd)}, never above ${SEO_PROVIDER_CEILING_TEXT}`
@@ -121,15 +125,15 @@ export const seoBuildEstimateText = (estimate: SeoCoreWriteEstimate): string => 
 };
 
 /** Spent by the run: the LLM and, when it was paid, DataForSEO. */
-const spentText = (run: SeoCoreWrite): string => {
-  const providerCostUsd = run.providerCostUsd as string | undefined;
+const spentText = (run: OlderServer<SeoCoreWrite, 'providerCostUsd'>): string => {
+  const { providerCostUsd } = run;
   return providerCostUsd === undefined || isZero(providerCostUsd)
     ? formatMoney(run.costUsd)
     : `${formatMoney(run.costUsd)} (LLM) + ${formatMoney(providerCostUsd)} (DataForSEO)`;
 };
 
 /** The step a building run is on: its place, name and the classification batches. */
-export const seoBuildProgressText = (run: SeoCoreWrite): string => {
+export const seoBuildProgressText = (run: OlderServer<SeoCoreWrite, 'providerCostUsd'>): string => {
   const index = run.steps.findIndex((s) => s.status === 'pending');
   if (index === -1) return 'Building: finishing';
   const step = run.steps[index];
@@ -166,7 +170,7 @@ export const seoBuildStepText = (step: SeoCoreWriteStep, paused = true): string 
     : `${label}: ${step.count} ${STEP_UNITS[step.name]}${note}`;
 };
 
-export const seoBuildResultText = (run: SeoCoreWrite): string => {
+export const seoBuildResultText = (run: OlderServer<SeoCoreWrite, 'providerCostUsd'>): string => {
   if (run.status === 'ready') {
     // Числа нет (битые данные хода) — не «0», а итог без количества (ревью круг 2).
     const written = run.steps.find((s) => s.name === 'write')?.count;

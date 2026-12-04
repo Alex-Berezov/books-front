@@ -7,7 +7,7 @@
 
 import type { AnalysisAcceptAll, AnalysisWrite, AnalysisWriteValue } from './analysis-write';
 import type { LlmMoney } from './llm';
-import type { SeoCoreWrite } from './seo-core';
+import type { SeoCoreWrite, SeoMetaWrite } from './seo-core';
 import type { SummaryWrite } from './summary-write';
 import type { WorldAcceptAll, WorldWrite, WorldWriteValue } from './world-write';
 
@@ -24,10 +24,11 @@ export type ContentDraftRun = SummaryWrite | AnalysisWrite | WorldWrite;
 
 /**
  * Ответ «Discard run» (`content-drafts/:id/discard-run`): сюда же — ход «Build SEO core» (F09-3,
- * решение `F09 | F09-3` Q2). Ручки предложений ему отвечают 404, поэтому в `ContentDraftRun` его нет;
- * `contentDraftKindOf` узнаёт его по `batchesDone` (решение `F09 | F09-3 круг 1` R2).
+ * решение `F09 | F09-3` Q2) и ход «Generate meta from core» (F09-6). Ручки предложений им отвечают
+ * 404, поэтому в `ContentDraftRun` их нет; `contentDraftKindOf` узнаёт их по `batchesDone`
+ * (решение `F09 | F09-3 круг 1` R2) и по `proposal`.
  */
-export type ContentDraftDiscardRun = ContentDraftRun | SeoCoreWrite;
+export type ContentDraftDiscardRun = ContentDraftRun | SeoCoreWrite | SeoMetaWrite;
 
 /** Ответ «Accept all» (`content-drafts/:id/accept-all`): ход пересказа или ход анализа и мира со `skipped`. */
 export type ContentDraftAcceptAll = SummaryWrite | AnalysisAcceptAll | WorldAcceptAll;

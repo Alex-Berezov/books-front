@@ -6,7 +6,18 @@ import { SeoTab } from '@/components/admin/books/SeoTab';
 import { SeoBulkBar } from '@/components/admin/books/SeoTab/SeoBulkBar';
 import { useSeoTab } from '@/components/admin/books/SeoTab/useSeoTab';
 import { ApiError } from '@/types/api';
-import type { SeoCore, SeoCoreWriteState, SeoKeyword } from '@/types/api-schema';
+import type { StepRunActions } from '@/components/admin/books/ContentDraft/StepRunPanel';
+import type {
+  AddSeoKeywordRequest,
+  BulkSeoKeywordsRequest,
+  SeoBulkResult,
+  SeoCore,
+  SeoCoreWriteState,
+  SeoKeyword,
+  SeoMetaProposal,
+  SeoPlacementRequest,
+  UpdateSeoKeywordRequest,
+} from '@/types/api-schema';
 
 /**
  * F09-2: вкладка «SEO» — настоящие вкладка и хук вкладки, подменены только хуки API. Перечитывание
@@ -29,6 +40,7 @@ const kw = (id: string, phrase: string, volume: number | null = null): SeoKeywor
   gscPosition: null,
   editorLocked: false,
   noPage: false,
+  usage: null,
 });
 
 const api = vi.hoisted(() => ({
@@ -37,17 +49,18 @@ const api = vi.hoisted(() => ({
   coreError: null as Error | null,
   coreFetching: false,
   pending: false,
-  coreRefetch: vi.fn(),
-  update: vi.fn(),
-  bulk: vi.fn(),
-  add: vi.fn(),
-  csv: vi.fn(),
+  // Моки с типами настоящих вызовов хуков (хвост F09-3, шаг 6 карточки F09-6).
+  coreRefetch: vi.fn<() => void>(),
+  update: vi.fn<(vars: { id: string; data: UpdateSeoKeywordRequest }) => Promise<SeoKeyword>>(),
+  bulk: vi.fn<(data: BulkSeoKeywordsRequest) => Promise<SeoBulkResult>>(),
+  add: vi.fn<(data: AddSeoKeywordRequest) => Promise<SeoKeyword>>(),
+  csv: vi.fn<() => Promise<void>>(),
   run: undefined as SeoCoreWriteState | undefined,
-  runReads: vi.fn(),
-  coreReads: vi.fn(),
+  runReads: vi.fn<(versionId: string, enabled: boolean) => void>(),
+  coreReads: vi.fn<(versionId: string) => void>(),
   worldError: null as Error | null,
   worldEntities: [] as { key: string; name: string }[],
-  worldRefetch: vi.fn(),
+  worldRefetch: vi.fn<() => void>(),
 }));
 
 vi.mock('@/api/hooks/useBookWorld', () => ({
@@ -59,8 +72,21 @@ vi.mock('@/api/hooks/useBookWorld', () => ({
   }),
 }));
 
+type SeoCoreHooks = typeof import('@/api/hooks/useSeoCore');
+/** A mock of a hook of the meta run: its real arguments, the fields of its real result the panel reads. */
+type MetaHookName = 'useSeoMetaWrite' | 'useSeoMetaWriteEstimate';
+type MetaHookMock<K extends MetaHookName, F extends keyof ReturnType<SeoCoreHooks[K]>> = (
+  ...args: Parameters<SeoCoreHooks[K]>
+) => Pick<ReturnType<SeoCoreHooks[K]>, F>;
+
 vi.mock('@/api/hooks/useSeoCore', () => {
-  const idle = (mutateAsync: unknown) => ({ mutateAsync, isPending: api.pending });
+  const idle = <F,>(mutateAsync: F) => ({ mutateAsync, isPending: api.pending });
+  const action = () => ({
+    mutate: vi.fn<(vars: unknown) => void>(),
+    reset: vi.fn<() => void>(),
+    isPending: false,
+    error: null,
+  });
   return {
     useSeoCore: (versionId: string) => {
       api.coreReads(versionId);
@@ -76,13 +102,31 @@ vi.mock('@/api/hooks/useSeoCore', () => {
       api.runReads(versionId, enabled);
       return { data: enabled ? api.run : undefined };
     },
-    invalidateSeoCore: vi.fn(),
+    invalidateSeoCore: vi.fn<(queryClient: unknown, versionId: string) => Promise<void>>(),
     useSeoCoreWriteEstimate: () => ({ data: undefined, isFetching: false, isError: false }),
-    useSeoCoreWriteActions: () => ({
-      start: { mutate: vi.fn(), reset: vi.fn(), isPending: false, error: null },
-      resume: { mutate: vi.fn(), reset: vi.fn(), isPending: false, error: null },
-      discard: { mutate: vi.fn(), reset: vi.fn(), isPending: false, error: null },
-    }),
+    useSeoCoreWriteActions: () => ({ start: action(), resume: action(), discard: action() }),
+    // Ход «Generate meta from core» (F09-6): здесь — только место панели на вкладке. Моки — с
+    // аргументами настоящих хуков и полями их настоящих ответов: ответ не той формы ловит tsc.
+    useSeoMetaWrite: ((_versionId, _enabled) => ({
+      data: { draft: null },
+      isError: false,
+      error: null,
+      refetch: vi.fn<ReturnType<SeoCoreHooks['useSeoMetaWrite']>['refetch']>(),
+    })) satisfies MetaHookMock<'useSeoMetaWrite', 'data' | 'isError' | 'error' | 'refetch'>,
+    useSeoMetaWriteEstimate: ((_versionId, _enabled) => ({
+      data: undefined,
+      isFetching: false,
+      isError: false,
+      error: null,
+    })) satisfies MetaHookMock<
+      'useSeoMetaWriteEstimate',
+      'data' | 'isFetching' | 'isError' | 'error'
+    >,
+    useSeoMetaWriteActions: ((_versionId) => ({
+      start: action(),
+      resume: action(),
+      discard: action(),
+    })) satisfies (...args: Parameters<SeoCoreHooks['useSeoMetaWriteActions']>) => StepRunActions,
     useAddSeoKeyword: () => idle(api.add),
     useUpdateSeoKeyword: () => idle(api.update),
     useBulkUpdateSeoKeywords: () => idle(api.bulk),
@@ -120,9 +164,9 @@ describe('SeoTab', () => {
     api.coreFetching = false;
     api.pending = false;
     api.coreRefetch.mockReset();
-    api.update.mockReset().mockResolvedValue({});
+    api.update.mockReset().mockResolvedValue(kw('k0', 'moved'));
     api.bulk.mockReset().mockResolvedValue({ updated: 2 });
-    api.add.mockReset().mockResolvedValue({});
+    api.add.mockReset().mockResolvedValue(kw('k0', 'added'));
     api.run = { draft: null };
     api.runReads.mockReset();
     api.csv.mockReset().mockResolvedValue(undefined);
@@ -533,7 +577,8 @@ describe('SeoTab', () => {
   });
 
   it('names the 500 limit and disables the bulk button', () => {
-    render(<SeoBulkBar versionId="v1" count={501} tooMany busy={false} onApply={api.bulk} />);
+    const onApply = vi.fn<(data: SeoPlacementRequest) => Promise<boolean>>();
+    render(<SeoBulkBar versionId="v1" count={501} tooMany busy={false} onApply={onApply} />);
     expect(screen.getByText(/At most 500 keywords at once/)).toBeTruthy();
     expect(screen.getByText('Move selected').closest('button')?.disabled).toBe(true);
   });
@@ -744,8 +789,8 @@ describe('SeoTab', () => {
   });
 
   it('keeps the rows ticked while a bulk action ran: success drops only the rows sent', async () => {
-    let finish: (value: unknown) => void = () => undefined;
-    api.bulk.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    let finish: (value: SeoBulkResult) => void = () => undefined;
+    api.bulk.mockReturnValue(new Promise<SeoBulkResult>((resolve) => (finish = resolve)));
     render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     fireEvent.click(screen.getByLabelText('Select tolstoy'));
     fireEvent.change(screen.getByLabelText('Move selected to'), { target: { value: 'analysis' } });
@@ -852,5 +897,129 @@ describe('SeoTab', () => {
     expect(summaryText()).toContain('future_target: 1');
     expect(summaryText()).not.toContain('undefined');
     expect(screen.getByTestId('seo-row-k8').textContent).toContain('future_origin');
+  });
+});
+
+/**
+ * F09-6: использование ключей в тексте раздела (`product.md` §7, §8; решения `F09 | F09-6` Q1, Q7) —
+ * колонка «Usage», счётчик главных по разделу, «Main keys not in text», фильтр «Not used in text».
+ */
+describe('SeoTab: usage in the text (F09-6)', () => {
+  const used = (
+    id: string,
+    phrase: string,
+    found: boolean,
+    primary: boolean,
+    exact = found ? 2 : 0
+  ): SeoKeyword => ({
+    ...kw(id, phrase),
+    usage: { found, exact, primary, checkedAt: '2026-12-04T10:00:00.000Z' },
+  });
+
+  // Раздел пересказа: два главных (один в тексте), один неглавный в тексте, один неглавный без него.
+  const usageCore = () =>
+    makeCore({
+      total: 5,
+      sections: [
+        { target: 'main_meta', keywords: [{ ...kw('m1', 'war and peace'), target: 'main_meta' }] },
+        {
+          target: 'summary',
+          keywords: [
+            used('u1', 'war and peace summary', true, true, 3),
+            used('u2', 'natasha rostova', false, true),
+            used('u3', 'tolstoy novel', true, false),
+            used('u4', 'pierre bezukhov', false, false),
+          ],
+        },
+        { target: 'excluded', keywords: [] },
+      ],
+    });
+
+  const cells = (id: string) =>
+    Array.from(screen.getByTestId(`seo-row-${id}`).querySelectorAll('td')).map(
+      (td) => td.textContent
+    );
+
+  beforeEach(() => {
+    api.core = usageCore();
+    api.pending = false;
+    api.coreError = null;
+    api.run = { draft: null };
+  });
+
+  it('counts «Main keys used: N of M» on the main keywords only', () => {
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
+    expect(screen.getByTestId('seo-usage-summary').textContent).toContain('Main keys used: 1 of 2');
+  });
+
+  it('names the main keys the text misses', () => {
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
+    expect(screen.getByTestId('seo-usage-summary').textContent).toBe(
+      'Main keys used: 1 of 2. Main keys not in text: 1'
+    );
+  });
+
+  it('no missing main key: no «not in text» line', () => {
+    api.core = makeCore({
+      total: 1,
+      sections: [
+        { target: 'summary', keywords: [used('u1', 'war and peace summary', true, true)] },
+      ],
+    });
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
+    expect(screen.getByTestId('seo-usage-summary').textContent).toBe('Main keys used: 1 of 1');
+  });
+
+  it('the Usage column: found / not found, exact N, main; usage null — «—» and no counter', () => {
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
+    // Phrase, frequency, usage — третий и четвёртый столбцы после флажка.
+    expect(cells('u1')[3]).toBe('found, exact 3, main');
+    expect(cells('u2')[3]).toBe('not found, exact 0, main');
+    expect(cells('u3')[3]).toBe('found, exact 2');
+    expect(cells('m1')[3]).toBe('—');
+    expect(screen.queryByTestId('seo-usage-main_meta')).toBeNull();
+  });
+
+  it('«Not used in text» leaves only rows checked against a text and not found there', () => {
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
+    fireEvent.click(screen.getByLabelText('Not used in text'));
+    expect(screen.queryByTestId('seo-row-u1')).toBeNull();
+    expect(screen.queryByTestId('seo-row-u3')).toBeNull();
+    // Строка без проверенного текста (usage null) не «не использована».
+    expect(screen.queryByTestId('seo-row-m1')).toBeNull();
+    // «Main — meta» не проверяется по тексту вовсе (Q16): не «No keywords.» и не «ждёт текста».
+    expect(screen.getByTestId('seo-section-main_meta').textContent).toContain(
+      'Not checked against a text.'
+    );
+    expect(screen.getByTestId('seo-section-main_meta').textContent).not.toContain('No keywords.');
+    expect(screen.getByTestId('seo-section-excluded').textContent).toContain('No keywords.');
+    expect(screen.getByTestId('seo-row-u2')).toBeTruthy();
+    expect(screen.getByTestId('seo-row-u4')).toBeTruthy();
+    // Счётчик — по всему разделу, а не по отфильтрованному списку.
+    expect(screen.getByTestId('seo-usage-summary').textContent).toContain('Main keys used: 1 of 2');
+  });
+
+  it('the meta panel only for an admin with a place to put the proposal', () => {
+    const onUse = vi.fn<(proposal: SeoMetaProposal) => void>();
+    const { unmount } = render(
+      <SeoTab versionId="v1" isEditor isAdmin={false} lang="en" onUseMetaProposal={onUse} />
+    );
+    expect(screen.queryByTestId('seo-meta')).toBeNull();
+    unmount();
+    render(<SeoTab versionId="v1" isEditor isAdmin lang="en" onUseMetaProposal={onUse} />, {
+      wrapper: withClient,
+    });
+    expect(screen.getByTestId('seo-meta')).toBeTruthy();
+  });
+
+  // Вкладка без места для предложения (не страница версии): админ видит ядро и ход ядра, но не
+  // панель меты — «Use in form» некуда положить; вкладка при этом не падает.
+  it('an admin without a place for the proposal: no meta panel and no «Use in form», the core is shown', () => {
+    render(<SeoTab versionId="v1" isEditor isAdmin lang="en" />, { wrapper: withClient });
+    expect(screen.queryByTestId('seo-meta')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Use in form' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Generate meta from core' })).toBeNull();
+    expect(screen.getByTestId('seo-section-main_meta')).toBeTruthy();
+    expect(summaryText()).not.toBe('');
   });
 });

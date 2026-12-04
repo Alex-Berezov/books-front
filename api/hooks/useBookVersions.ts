@@ -29,6 +29,7 @@ import {
   getVersionRightsDashboard,
   verifyGeoBlockRules,
 } from '@/api/endpoints/admin/bookVersions';
+import { invalidateSeoCore } from '@/api/hooks/useSeoCore';
 import type { ApiError } from '@/types/api';
 import type {
   BookRightsDashboard,
@@ -195,6 +196,10 @@ export const useUpdateBookVersion = (
       });
       // Invalidate books list
       queryClient.invalidateQueries({ queryKey: bookKeys.lists() });
+      // Запись версии (форма, импорт JSON) пересчитывает `usage` ключей main_description
+      // (решение `F09 | F09-5 круг 1` S9): ядро SEO версии перечитывается, даже если запись меты
+      // следом упала.
+      void invalidateSeoCore(queryClient, variables.versionId);
       (options?.onSuccess as ((...args: unknown[]) => unknown) | undefined)?.(
         data,
         variables,

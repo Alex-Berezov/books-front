@@ -2,7 +2,7 @@
 
 import type { FC } from 'react';
 import { Button } from '@/components/admin/common/Button';
-import type { SeoKeyword, SeoTarget, UpdateSeoKeywordRequest } from '@/types/api-schema';
+import type { SeoKeyword, SeoPlacementRequest, SeoTarget } from '@/types/api-schema';
 import { isPickReady, pickRequest } from './seoCore.utils';
 import styles from './SeoTab.module.scss';
 import { SeoReasonInput, SeoTargetPicker } from './SeoTargetPicker';
@@ -20,7 +20,7 @@ export const SeoRowMove: FC<{
   /** Section the action opened with: `excluded` for «Exclude…», else the row's own. */
   start: SeoTarget;
   busy: boolean;
-  onMove: (id: string, data: UpdateSeoKeywordRequest) => Promise<boolean>;
+  onMove: (id: string, data: SeoPlacementRequest) => Promise<boolean>;
   onClose: () => void;
 }> = ({ versionId, keyword, own, start, busy, onMove, onClose }) => {
   const { pick, chosen, reason, setReason, choose, excluding } = useSeoPick(

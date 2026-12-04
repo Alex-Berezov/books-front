@@ -20,6 +20,7 @@ import type {
 import type { SupportedLang } from './common';
 import type { ContentDraftStatus } from './content-draft';
 import type { LlmMoney, LlmOperation } from './llm';
+import type { SeoEntityCoverage } from './seo-core';
 import type { CompareContextLine, DossierContextLine } from './translation';
 
 /** Ответ `GET /admin/versions/:id/drafts/world_write/estimate`. */
@@ -374,6 +375,11 @@ export interface WorldWrite {
   droppedQuotes: WorldWriteDroppedQuote[];
   /** Источники внешнего шага, выброшенные кодом. */
   droppedSources: WorldWriteDroppedSource[];
+  /**
+   * Покрытие ключей SEO-ядра по страницам сущностей, написанным ходом (`F09-5`, `F09-6`); поля
+   * нет — ни у одной страницы не было ключей («SEO core: none»).
+   */
+  seoCoverage?: SeoEntityCoverage[];
   createdAt: string;
   updatedAt: string;
 }

@@ -28,6 +28,7 @@ import {
   draftRunRefetchInterval,
 } from './draftKeys';
 import { useContentDraftActions } from './useContentDraftActions';
+import { invalidateSeoCore } from './useSeoCore';
 
 // Общие отказы ходов из досье — через барель хуков, рядом с ходом анализа (как прежде у заготовки).
 export { analysisWriteKeys, CONTENT_DRAFT_LOCAL_CODES } from './draftKeys';
@@ -102,8 +103,13 @@ export const useAnalysisWriteActions = (versionId: string) => {
     acceptAll: (id) => acceptAllAnalysisItems(id),
     writesKey: analysisWriteKeys.writes(versionId),
     proposalKey: analysisWriteKeys.proposal,
+    // Запись текста пересчитывает `usage` ядра (решение `F09 | F09-5 круг 1` S8): ядро версии
+    // перечитывается точечно, без хода ядра и хода меты.
     afterWrite: (runId) =>
-      queryClient.invalidateQueries({ queryKey: analysisWriteKeys.proposals(runId) }),
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: analysisWriteKeys.proposals(runId) }),
+        invalidateSeoCore(queryClient, versionId),
+      ]),
   });
 };
 

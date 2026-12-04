@@ -18,6 +18,7 @@ import {
   useUpdateBookVersion,
   versionKeys,
 } from '@/api/hooks/useBookVersions';
+import { seoCoreQueryKeys } from '@/api/hooks/useSeoCore';
 import { server } from '../../msw/server';
 
 vi.mock('next-auth/react', () => ({
@@ -103,5 +104,52 @@ describe('инвалидация ответа гейта', () => {
     });
 
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: versionKeys.publicationGate('v1') });
+  });
+});
+
+// F09-6: запись версии (форма, импорт JSON) пересчитывает `usage` ключей main_description —
+// ядро SEO этой версии перечитывается в самом хуке записи, а не в каждом месте вызова.
+describe('инвалидация ядра SEO', () => {
+  it('сбрасывается после сохранения версии, только у этой версии', async () => {
+    server.use(
+      http.patch(`${API_BASE}/versions/v1`, () => HttpResponse.json({ id: 'v1', status: 'draft' }))
+    );
+    const client = createClient();
+    const invalidateSpy = vi.spyOn(client, 'invalidateQueries');
+    const { result } = renderHook(() => useUpdateBookVersion(), { wrapper: wrapperFor(client) });
+
+    await act(async () => {
+      await result.current.mutateAsync({ versionId: 'v1', data: { description: '<p>x</p>' } });
+    });
+
+    // Версия, её гейт, списки книг и ядро SEO — по разу (L-005).
+    expect(invalidateSpy).toHaveBeenCalledTimes(4);
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: seoCoreQueryKeys.core('v1') });
+    expect(
+      invalidateSpy.mock.calls.filter(
+        ([filters]) =>
+          JSON.stringify(filters?.queryKey) === JSON.stringify(seoCoreQueryKeys.core('v1'))
+      )
+    ).toHaveLength(1);
+    expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: seoCoreQueryKeys.core('v2') });
+  });
+
+  it('не сбрасывается, если запись отказана', async () => {
+    server.use(
+      http.patch(`${API_BASE}/versions/v1`, () =>
+        HttpResponse.json({ message: 'conflict' }, { status: 409 })
+      )
+    );
+    const client = createClient();
+    const invalidateSpy = vi.spyOn(client, 'invalidateQueries');
+    const { result } = renderHook(() => useUpdateBookVersion(), { wrapper: wrapperFor(client) });
+
+    await act(async () => {
+      await result.current
+        .mutateAsync({ versionId: 'v1', data: { description: '<p>x</p>' } })
+        .catch(() => undefined);
+    });
+
+    expect(invalidateSpy).not.toHaveBeenCalled();
   });
 });

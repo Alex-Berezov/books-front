@@ -6,9 +6,9 @@ import type {
   SeoIntent,
   SeoKeyword,
   SeoKeywordOrigin,
+  SeoPlacementRequest,
   SeoTarget,
   SeoVolumeTier,
-  UpdateSeoKeywordRequest,
 } from '@/types/api-schema';
 
 /** Section titles in the order of `product.md` §1 (admin labels are English, like the other tabs). */
@@ -62,6 +62,15 @@ export const SEO_ORIGIN_LABELS: Record<SeoKeywordOrigin, string> = {
  */
 export const SEO_LIMITS = { phrase: 200, excludeReason: 64, bulkIds: 500 } as const;
 
+/**
+ * A response of a server older than the front (L-011): a field the front already reads may be
+ * absent. Named in the type, so neither the texts nor their tests cast a response to read it.
+ */
+export type OlderServer<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;
+
+/** A keyword row as an older server sends it: сервер старше фронта — поля usage нет до выката F09-6. */
+type UsageRow = OlderServer<Pick<SeoKeyword, 'usage'>, 'usage'>;
+
 /** Number and estimate never mix: an estimate is always marked, never shown as a number. */
 export const frequencyLabel = (keyword: SeoKeyword): string => {
   if (keyword.volume !== null) {
@@ -69,6 +78,69 @@ export const frequencyLabel = (keyword: SeoKeyword): string => {
   }
   if (keyword.tier !== null) return `${keyword.tier} (estimate)`;
   return '—';
+};
+
+/**
+ * «Usage» column (`F09-6`, `product.md` §7; decision `F09 | F09-5 круг 2` A): found or not, exact
+ * occurrences, a main keyword. `null` — the section has no checked text; absent — an older server.
+ * Overuse is not counted here: the run summary takes the warnings of the server (decision
+ * `F09 | F09-6` Q7).
+ */
+export const usageLabel = (keyword: UsageRow): string => {
+  const { usage } = keyword;
+  if (usage == null) return '—';
+  return `${usage.found ? 'found' : 'not found'}, exact ${usage.exact}${usage.primary ? ', main' : ''}`;
+};
+
+/** Main keywords of a section in its text: used of all, and the main ones the text misses. */
+export interface SeoSectionUsage {
+  used: number;
+  total: number;
+  /** Main keywords not in the text (decision `F09 | F09-6` Q1). */
+  missing: number;
+}
+
+/**
+ * Main keywords of a section (`usage.primary`), counted on the whole section — never on a filtered
+ * list. Every row without `usage` (no checked text, or an older server without the field) or no main
+ * keyword among the checked ones — no counter (`null`), never «0 of 0».
+ */
+export const sectionUsage = (section: {
+  keywords: readonly UsageRow[];
+}): SeoSectionUsage | null => {
+  const main = section.keywords.filter((k) => k.usage?.primary === true);
+  if (main.length === 0) return null;
+  const used = main.filter((k) => k.usage?.found === true).length;
+  return { used, total: main.length, missing: main.length - used };
+};
+
+/**
+ * Sections whose rows are checked against a text — a hand copy of `USAGE_TARGETS`
+ * (`books/src/modules/seo-core/seo-usage.service.ts`); `main_meta` is not checked (decision
+ * `F09 | F09-6` Q16), FAQ, world and excluded rows have no text of their own.
+ */
+const USAGE_TARGETS: readonly SeoTarget[] = [
+  'summary',
+  'analysis',
+  'world_entity',
+  'main_description',
+];
+
+/**
+ * The empty list of a section under «Not used in text», counted on the unfiltered section: a
+ * section never checked against a text says so; one whose text is not there yet waits for it;
+ * unused rows hidden by the tier filter are not «all used»; only then every checked keyword is in
+ * the text. Without the filter — «No keywords.».
+ */
+export const sectionEmptyText = (
+  section: { target: SeoTarget; keywords: readonly UsageRow[] },
+  filters: Pick<SeoFilters, 'unused'>
+): string => {
+  if (!filters.unused || section.keywords.length === 0) return 'No keywords.';
+  if (!USAGE_TARGETS.includes(section.target)) return 'Not checked against a text.';
+  if (section.keywords.every((k) => k.usage == null)) return 'No checked text yet.';
+  if (section.keywords.some(isUnused)) return 'No unused keywords under these filters.';
+  return 'Every checked keyword is in the text.';
 };
 
 /**
@@ -121,9 +193,15 @@ export type SeoTargetFilter = SeoTarget | 'all';
 export interface SeoFilters {
   target: SeoTargetFilter;
   tier: SeoTierFilter;
+  /** «Not used in text» (`F09-6`): only rows checked against a text and not found in it. */
+  unused: boolean;
 }
 
-export const SEO_NO_FILTERS: SeoFilters = { target: 'all', tier: 'all' };
+export const SEO_NO_FILTERS: SeoFilters = { target: 'all', tier: 'all', unused: false };
+
+/** A row checked against the text of its section and not found there. */
+export const isUnused = (keyword: UsageRow): boolean =>
+  keyword.usage != null && !keyword.usage.found;
 
 /**
  * Sections to show: the section filter hides the others, the tier filter thins the lists. The
@@ -139,6 +217,8 @@ export const filterSections = (
     .map((s) => ({
       target: s.target,
       keywords: s.keywords.filter((k) => {
+        // Строка без проверенного текста не «не использована»: проверять её не с чем.
+        if (filters.unused && !isUnused(k)) return false;
         if (filters.tier === 'all') return true;
         // «Без группы» — по одной группе: число без группы тоже сюда, иначе оно видно
         // только без фильтра.
@@ -177,7 +257,7 @@ export const isPickReady = (pick: SeoPick, current?: string): boolean =>
   pick.target !== 'world_entity' || (pick.entityKey !== '' && pick.entityKey !== current);
 
 /** Body of a move: entity only for `world_entity`, reason only for `excluded` (empty — `editor`). */
-export const pickRequest = (pick: SeoPick, reason = ''): UpdateSeoKeywordRequest => {
+export const pickRequest = (pick: SeoPick, reason = ''): SeoPlacementRequest => {
   const excludeReason = reason.trim();
   return {
     target: pick.target,

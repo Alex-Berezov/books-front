@@ -12,6 +12,8 @@ import {
   AcceptAll,
   AcceptAllOutcome,
   AutoTextReadMark,
+  SeoCoverageSummary,
+  showsSeoCoverage,
   useAcceptAll,
   useWrittenBlocks,
   WriteRunPanel,
@@ -133,6 +135,8 @@ export const AnalysisWrite: FC<AnalysisWriteProps> = ({
         kind="analysis_write"
         run={data === undefined ? undefined : run}
       />
+
+      {run && showsSeoCoverage(run) && <SeoCoverageSummary coverage={run.seoCoverage} />}
 
       {acceptAll.stopped && (
         <AcceptAllOutcome

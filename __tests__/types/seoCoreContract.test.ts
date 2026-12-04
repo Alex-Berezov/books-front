@@ -21,6 +21,22 @@ import type {
   SeoTarget,
   SeoVolumeTier,
   UpdateSeoKeywordRequest,
+  SeoCoverage,
+  SeoCoverageWarning,
+  SeoEntityCoverage,
+  SeoKeywordCoverage,
+  SeoKeywordUsage,
+  SeoMetaProposal,
+  SeoMetaWrite,
+  SeoMetaWriteEstimate,
+  SeoMetaWriteState,
+  SeoMetaWriteStep,
+  SeoPlacementRequest,
+  SummaryWrite,
+  AnalysisWrite,
+  WorldWrite,
+  ContentDraftStatus,
+  LlmOperation,
 } from '@/types/api-schema';
 
 /**
@@ -31,6 +47,7 @@ import type {
  * в типах фронта (`expectTypeOf`, проверяется `yarn typecheck`: `__tests__` входит в tsconfig).
  */
 interface SchemaProperty {
+  enum?: string[];
   nullable?: boolean;
   maxLength?: number;
   maxItems?: number;
@@ -103,22 +120,23 @@ const DTOS: Record<string, DtoShape> = {
     nullable: ['builtAt', 'gscSyncedAt', 'lastCostUsd', 'volumeSource'],
   },
   // F09-4, решение `F09 | F09-4` Q1: состояние источников без значений ключей.
-  SeoProvidersDto: {
+  SeoProvidersResponseDto: {
     keys: ['gsc', 'volume'],
     required: ['gsc', 'volume'],
     nullable: [],
   },
-  SeoCoreSectionDto: {
+  SeoCoreSectionResponseDto: {
     keys: ['keywords', 'target'],
     required: ['keywords', 'target'],
     nullable: [],
   },
-  SeoKeywordEntityDto: {
+  SeoKeywordEntityResponseDto: {
     keys: ['id', 'key', 'name'],
     required: ['id', 'key', 'name'],
     nullable: [],
   },
-  SeoKeywordDto: {
+  // F09-6: `usage` — использование в тексте раздела, `null` без проверенного текста.
+  SeoKeywordResponseDto: {
     keys: [
       'editorLocked',
       'entity',
@@ -133,6 +151,7 @@ const DTOS: Record<string, DtoShape> = {
       'phrase',
       'target',
       'tier',
+      'usage',
       'volume',
       'volumeCheckedAt',
     ],
@@ -150,6 +169,7 @@ const DTOS: Record<string, DtoShape> = {
       'phrase',
       'target',
       'tier',
+      'usage',
       'volume',
       'volumeCheckedAt',
     ],
@@ -160,10 +180,84 @@ const DTOS: Record<string, DtoShape> = {
       'gscImpressions',
       'gscPosition',
       'tier',
+      'usage',
       'volume',
       'volumeCheckedAt',
     ],
   },
+  SeoKeywordUsageResponseDto: {
+    keys: ['checkedAt', 'exact', 'found', 'primary'],
+    required: ['checkedAt', 'exact', 'found', 'primary'],
+    nullable: [],
+  },
+  // F09-6: сводка покрытия у ходов пересказа, анализа и мира.
+  SeoCoverageResponseDto: {
+    keys: ['keywords', 'primaryTotal', 'primaryUsed', 'warnings'],
+    required: ['keywords', 'primaryTotal', 'primaryUsed', 'warnings'],
+    nullable: [],
+  },
+  SeoKeywordCoverageResponseDto: {
+    keys: ['exact', 'found', 'id', 'phrase', 'primary'],
+    required: ['exact', 'found', 'id', 'phrase', 'primary'],
+    nullable: [],
+  },
+  SeoCoverageWarningResponseDto: {
+    keys: ['exact', 'kind', 'page', 'phrase', 'share'],
+    required: ['exact', 'kind', 'page', 'phrase', 'share'],
+    nullable: ['exact', 'page', 'phrase', 'share'],
+  },
+  // Ключ сущности и поля сводки одним объектом, без обёртки `coverage`.
+  SeoEntityCoverageResponseDto: {
+    keys: ['entityKey', 'keywords', 'primaryTotal', 'primaryUsed', 'warnings'],
+    required: ['entityKey', 'keywords', 'primaryTotal', 'primaryUsed', 'warnings'],
+    nullable: [],
+  },
+  // F09-6: ход «Generate meta from core».
+  SeoMetaWriteEstimateResponseDto: {
+    keys: ['calls', 'descriptionKeywords', 'metaKeywords', 'stageUsd', 'suggestedLimitUsd'],
+    required: ['calls', 'descriptionKeywords', 'metaKeywords', 'stageUsd', 'suggestedLimitUsd'],
+    nullable: [],
+  },
+  SeoMetaWriteStepResponseDto: {
+    keys: ['name', 'note', 'status'],
+    required: ['name', 'note', 'status'],
+    nullable: ['note'],
+  },
+  SeoMetaProposalResponseDto: {
+    keys: ['description', 'metaDescription', 'metaTitle'],
+    required: ['description', 'metaDescription', 'metaTitle'],
+    nullable: ['description', 'metaDescription', 'metaTitle'],
+  },
+  SeoMetaWriteResponseDto: {
+    keys: [
+      'bookVersionId',
+      'costUsd',
+      'createdAt',
+      'failedReason',
+      'id',
+      'language',
+      'operation',
+      'proposal',
+      'status',
+      'steps',
+      'updatedAt',
+    ],
+    required: [
+      'bookVersionId',
+      'costUsd',
+      'createdAt',
+      'failedReason',
+      'id',
+      'language',
+      'operation',
+      'proposal',
+      'status',
+      'steps',
+      'updatedAt',
+    ],
+    nullable: ['failedReason'],
+  },
+  SeoMetaWriteStateResponseDto: { keys: ['draft'], required: ['draft'], nullable: ['draft'] },
   SeoBulkResponseDto: { keys: ['updated'], required: ['updated'], nullable: [] },
   UpdateSeoKeywordDto: {
     keys: ['entityKey', 'excludeReason', 'target'],
@@ -251,6 +345,13 @@ describe('контракт SEO-ядра (F09-1)', () => {
       gscPosition: number | null;
       editorLocked: boolean;
       noPage: boolean;
+      usage: SeoKeywordUsage | null;
+    }>();
+    expectTypeOf<SeoKeywordUsage>().toEqualTypeOf<{
+      found: boolean;
+      exact: number;
+      primary: boolean;
+      checkedAt: ISODate;
     }>();
     expectTypeOf<SeoBulkResult>().toEqualTypeOf<{ updated: number }>();
     // F09-4: поля хода, по которым вкладка пишет траты DataForSEO и пометки шага.
@@ -267,7 +368,85 @@ describe('контракт SEO-ядра (F09-1)', () => {
     expect(schemas.SeoCoreWriteStepDto.properties?.note?.nullable).toBe(true);
   });
 
+  it('F09-6: сводка покрытия и ход меты — те же поля и те же | null; seoCoverage необязательно', () => {
+    expectTypeOf<SeoKeywordCoverage>().toEqualTypeOf<{
+      id: string;
+      phrase: string;
+      primary: boolean;
+      found: boolean;
+      exact: number;
+    }>();
+    expectTypeOf<SeoCoverageWarning>().toEqualTypeOf<{
+      kind: 'overuse' | 'density' | 'primary_missing';
+      phrase: string | null;
+      exact: number | null;
+      page: number | null;
+      share: number | null;
+    }>();
+    expect(
+      [...(schemas.SeoCoverageWarningResponseDto.properties?.kind?.enum ?? [])].sort()
+    ).toEqual(['density', 'overuse', 'primary_missing']);
+    expectTypeOf<SeoCoverage>().toEqualTypeOf<{
+      primaryUsed: number;
+      primaryTotal: number;
+      keywords: SeoKeywordCoverage[];
+      warnings: SeoCoverageWarning[];
+    }>();
+    expectTypeOf<SeoEntityCoverage>().toEqualTypeOf<{
+      entityKey: string;
+      primaryUsed: number;
+      primaryTotal: number;
+      keywords: SeoKeywordCoverage[];
+      warnings: SeoCoverageWarning[];
+    }>();
+    expectTypeOf<SummaryWrite['seoCoverage']>().toEqualTypeOf<SeoCoverage | undefined>();
+    expectTypeOf<AnalysisWrite['seoCoverage']>().toEqualTypeOf<SeoCoverage | undefined>();
+    expectTypeOf<WorldWrite['seoCoverage']>().toEqualTypeOf<SeoEntityCoverage[] | undefined>();
+    for (const dto of ['SummaryWriteDto', 'AnalysisWriteDto', 'WorldWriteDto']) {
+      expect(Object.keys(schemas[dto].properties ?? {})).toContain('seoCoverage');
+      expect(schemas[dto].required).not.toContain('seoCoverage');
+    }
+
+    expectTypeOf<SeoMetaWriteEstimate>().toEqualTypeOf<{
+      metaKeywords: number;
+      descriptionKeywords: number;
+      calls: number;
+      stageUsd: LlmMoney;
+      suggestedLimitUsd: LlmMoney;
+    }>();
+    expectTypeOf<SeoMetaWriteStep>().toEqualTypeOf<{
+      name: 'meta' | 'description';
+      status: 'pending' | 'done' | 'skipped' | 'failed';
+      note: string | null;
+    }>();
+    expectTypeOf<SeoMetaProposal>().toEqualTypeOf<{
+      metaTitle: string | null;
+      metaDescription: string | null;
+      description: string | null;
+    }>();
+    expectTypeOf<SeoMetaWrite>().toEqualTypeOf<{
+      id: string;
+      bookVersionId: string;
+      status: ContentDraftStatus;
+      language: string;
+      failedReason: string | null;
+      operation: LlmOperation;
+      steps: SeoMetaWriteStep[];
+      proposal: SeoMetaProposal;
+      costUsd: LlmMoney;
+      createdAt: ISODate;
+      updatedAt: ISODate;
+    }>();
+    expectTypeOf<SeoMetaWriteState>().toEqualTypeOf<{ draft: SeoMetaWrite | null }>();
+  });
+
   it('типы тел запросов фронта: те же поля и та же обязательность', () => {
+    // F09-6: общая база тел — `SeoPlacementDto` бэкенда; правка — она же.
+    expectTypeOf<SeoPlacementRequest>().toEqualTypeOf<{
+      target: SeoTarget;
+      entityKey?: string;
+      excludeReason?: string;
+    }>();
     expectTypeOf<UpdateSeoKeywordRequest>().toEqualTypeOf<{
       target: SeoTarget;
       entityKey?: string;

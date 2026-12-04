@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { analysisWriteKeys, CONTENT_DRAFT_LOCAL_CODES } from '@/api/hooks/draftKeys';
 import { bookWorldQueryKeys } from '@/api/hooks/useBookWorld';
 import { dossierKeys } from '@/api/hooks/useDossier';
+import { seoCoreQueryKeys } from '@/api/hooks/useSeoCore';
 import { summaryWriteKeys } from '@/api/hooks/useSummaryWrite';
 import {
   WORLD_WRITE_REFETCH_MS,
@@ -194,6 +195,33 @@ describe('useWorldWriteActions', () => {
     expect(stale(bookWorldQueryKeys.list('v2'))).toBe(false);
     expect(api.acceptWorldItem).toHaveBeenCalledTimes(1);
     expect(api.acceptAllWorldItems).toHaveBeenCalledTimes(1);
+  });
+
+  // Accept пересчитывает на бэкенде `usage` ключей world_entity (F09-6): ядро SEO этой версии
+  // перечитывается после записи в мир, а не после Discard и Regenerate.
+  it('writes into the world (Accept, Accept all) re-read the SEO core of this version only', async () => {
+    api.acceptWorldItem.mockResolvedValue({});
+    api.acceptAllWorldItems.mockResolvedValue({});
+    api.discardWorldItem.mockResolvedValue({});
+    api.discardWorldWriteRun.mockResolvedValue({});
+    api.regenerateWorldItem.mockResolvedValue({});
+    const stale = (key: readonly unknown[]) => client.getQueryState(key)?.isInvalidated;
+    const { result } = renderHook(() => useWorldWriteActions('v1'), { wrapper });
+    client.setQueryData(seoCoreQueryKeys.core('v1'), { sections: [] });
+    client.setQueryData(seoCoreQueryKeys.core('v2'), { sections: [] });
+    await act(() => result.current.discardItem.mutateAsync({ id: 'd1', index: 1 }));
+    await act(() => result.current.discardRun.mutateAsync('d1'));
+    await act(() => result.current.regenerate.mutateAsync({ id: 'd1', index: 3 }));
+    expect(stale(seoCoreQueryKeys.core('v1'))).toBe(false);
+    for (const write of [
+      () => result.current.accept.mutateAsync({ id: 'd1', index: 2 }),
+      () => result.current.acceptAll.mutateAsync('d1'),
+    ]) {
+      client.setQueryData(seoCoreQueryKeys.core('v1'), { sections: [] });
+      await act(write);
+      expect(stale(seoCoreQueryKeys.core('v1'))).toBe(true);
+    }
+    expect(stale(seoCoreQueryKeys.core('v2'))).toBe(false);
   });
 
   it('Accept, Discard, Accept all and Discard run post and refresh the run, on a 409 too', async () => {

@@ -1196,4 +1196,41 @@ describe('AnalysisWrite (F07-3a)', () => {
       expect(onBlocksWritten).toHaveBeenCalledTimes(2);
     });
   });
+
+  // F09-6 (`product.md` §7): сводка покрытия SEO-ядра подключена к ходу — видна у готового хода
+  // с полем, «SEO core: none» у готового без поля, у упавшего без поля — ничего.
+  describe('SEO coverage summary (F09-6)', () => {
+    it('a ready run with seoCoverage shows main keys used and the server warnings', () => {
+      hooks.run = run({
+        seoCoverage: {
+          primaryUsed: 1,
+          primaryTotal: 2,
+          keywords: [],
+          warnings: [
+            {
+              kind: 'primary_missing',
+              phrase: 'war and peace summary',
+              exact: null,
+              page: null,
+              share: null,
+            },
+          ],
+        },
+      });
+      view();
+      const summary = screen.getByTestId('seo-coverage');
+      expect(summary).toHaveTextContent('Main keys used: 1 of 2');
+      expect(summary).toHaveTextContent('Main key not in text: «war and peace summary»');
+    });
+
+    it('a ready run without the field — «SEO core: none»; a failed one — no summary', () => {
+      hooks.run = run();
+      const { unmount } = view();
+      expect(screen.getByTestId('seo-coverage')).toHaveTextContent('SEO core: none');
+      unmount();
+      hooks.run = run({ status: 'failed', failedReason: 'DRAFT_CANCELLED' });
+      view();
+      expect(screen.queryByTestId('seo-coverage')).toBeNull();
+    });
+  });
 });

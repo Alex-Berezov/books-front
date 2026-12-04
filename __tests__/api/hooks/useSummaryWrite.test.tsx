@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { analysisWriteKeys, worldWriteKeys } from '@/api/hooks/draftKeys';
 import { summaryKeys } from '@/api/hooks/useBookSummary';
 import { dossierKeys } from '@/api/hooks/useDossier';
+import { seoCoreQueryKeys } from '@/api/hooks/useSeoCore';
 import {
   SUMMARY_WRITE_REFETCH_MS,
   summaryWriteKeys,
@@ -126,6 +127,8 @@ const WITH_FIELDS = [
   summaryKeys.sections('v1'),
   summaryKeys.section('s1'),
   summaryKeys.section('s2'),
+  // Запись текста пересчитывает `usage` ядра (S8): ядро версии — точечно, не весь `seo-core`.
+  seoCoreQueryKeys.core('v1'),
 ];
 
 describe('useSummaryWriteActions', () => {
@@ -156,6 +159,8 @@ describe('useSummaryWriteActions', () => {
     expect(api.acceptSummaryItem).toHaveBeenCalledTimes(1);
     expect(api.acceptSummaryItem).toHaveBeenCalledWith('d1', 2, {});
     expect(keys(spy)).toEqual(WITH_FIELDS);
+    expect(spy).toHaveBeenCalledTimes(WITH_FIELDS.length);
+    expect(spy).toHaveBeenCalledWith({ queryKey: seoCoreQueryKeys.core('v1') });
   });
 
   it('Accept on a 409 refreshes the summary too: the field shows what it holds now', async () => {
@@ -181,6 +186,7 @@ describe('useSummaryWriteActions', () => {
     await act(() => result.current.acceptAll.mutateAsync('d1'));
     expect(api.acceptAllSummaryItems).toHaveBeenCalledWith('d1');
     expect(keys(spy)).toEqual(WITH_FIELDS);
+    expect(spy).toHaveBeenCalledTimes(WITH_FIELDS.length);
     spy.mockClear();
     await act(() => result.current.discardRun.mutateAsync('d1'));
     expect(api.discardSummaryWriteRun).toHaveBeenCalledWith('d1');

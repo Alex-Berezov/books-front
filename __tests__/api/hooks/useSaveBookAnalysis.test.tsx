@@ -9,6 +9,7 @@ import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { saveBookAnalysis } from '@/api/endpoints/admin/bookAnalyses';
 import { analysisKeys, useSaveBookAnalysis } from '@/api/hooks/useBookAnalysis';
+import { seoCoreQueryKeys } from '@/api/hooks/useSeoCore';
 
 const saved = { language: 'en', hasCore: true, mainIdea: 'New' };
 
@@ -38,8 +39,10 @@ describe('useSaveBookAnalysis', () => {
     const { client, invalidate, result } = setup();
     await act(() => result.current.mutateAsync({ versionId: 'v1', data: { language: 'en' } }));
     expect(client.getQueryData(analysisKeys.detail('v1'))).toEqual(saved);
-    expect(invalidate).toHaveBeenCalledTimes(1);
+    // F09-6: бэкенд пересчитал отметки `usage` ядра — вкладка «SEO» перечитывает ядро.
+    expect(invalidate).toHaveBeenCalledTimes(2);
     expect(invalidate).toHaveBeenCalledWith({ queryKey: analysisKeys.detail('v1') });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: seoCoreQueryKeys.core('v1') });
   });
 
   it('сверка записи доходит до запроса', async () => {

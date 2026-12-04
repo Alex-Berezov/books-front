@@ -15,7 +15,7 @@ export interface StartEstimate {
 }
 
 /** Запрос оценки хода: свой хук у каждого хода, запрос уходит только при открытом окне. */
-type UseEstimate<E> = (
+export type UseEstimate<E> = (
   versionId: string,
   enabled: boolean
 ) => { data: E | undefined; isError: boolean; error: unknown; isFetching: boolean };

@@ -2,7 +2,12 @@
 
 import { useState, type FC } from 'react';
 import { useSummaryWrite, useSummaryWriteActions, useSummaryWriteEstimate } from '@/api/hooks';
-import { AutoTextReadMark, WriteRunPanel } from '@/components/admin/books/ContentDraft';
+import {
+  AutoTextReadMark,
+  SeoCoverageSummary,
+  showsSeoCoverage,
+  WriteRunPanel,
+} from '@/components/admin/books/ContentDraft';
 import type { SupportedLang } from '@/lib/i18n/lang';
 import type { SummaryWriteItem } from '@/types/api-schema';
 import styles from './SummaryWrite.module.scss';
@@ -104,6 +109,8 @@ export const SummaryWrite: FC<SummaryWriteProps> = ({ versionId, lang, onFieldsW
         kind="summary_write"
         run={data === undefined ? undefined : run}
       />
+
+      {run && showsSeoCoverage(run) && <SeoCoverageSummary coverage={run.seoCoverage} />}
 
       {waitsFor !== null && (
         <p className={styles.hint}>

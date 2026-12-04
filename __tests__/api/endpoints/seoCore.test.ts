@@ -6,7 +6,10 @@ import {
   getSeoCore,
   getSeoCoreWrite,
   getSeoCoreWriteEstimate,
+  getSeoMetaWrite,
+  getSeoMetaWriteEstimate,
   startSeoCoreWrite,
+  startSeoMetaWrite,
   updateSeoKeyword,
 } from '@/api/endpoints/admin/seoCore';
 
@@ -58,6 +61,22 @@ describe('seoCore endpoints', () => {
     await startSeoCoreWrite('v1', { limitUsd: '1' });
     expect(http.post).toHaveBeenCalledWith('/admin/versions/v1/drafts/seo_core_write', {
       limitUsd: '1',
+    });
+  });
+
+  // F09-6: ход «Generate meta from core» — `content-draft.controller.ts` (`@Controller('admin')`,
+  // `versions/:id/drafts/seo_meta_write[/estimate]`), id версии кодируется в каждом адресе.
+  it('the meta run: estimate, state and start under drafts/seo_meta_write, the id encoded', async () => {
+    await getSeoMetaWriteEstimate('v/1');
+    expect(http.get).toHaveBeenCalledTimes(1);
+    expect(http.get).toHaveBeenCalledWith('/admin/versions/v%2F1/drafts/seo_meta_write/estimate');
+    await getSeoMetaWrite('v/1');
+    expect(http.get).toHaveBeenCalledTimes(2);
+    expect(http.get).toHaveBeenLastCalledWith('/admin/versions/v%2F1/drafts/seo_meta_write');
+    await startSeoMetaWrite('v/1', { limitUsd: '0.5' });
+    expect(http.post).toHaveBeenCalledTimes(1);
+    expect(http.post).toHaveBeenCalledWith('/admin/versions/v%2F1/drafts/seo_meta_write', {
+      limitUsd: '0.5',
     });
   });
 

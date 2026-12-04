@@ -69,6 +69,15 @@
   font-size: $font-size-sm;
 }
 
+/* «Not used in text» (F09-6): a checkbox next to the selects. */
+.check {
+  display: flex;
+  align-items: center;
+  gap: $spacing-xs;
+  font-size: $font-size-sm;
+  color: $color-text-primary;
+}
+
 .input {
   padding: $spacing-xs $spacing-sm;
   border: $border-width-base solid $color-border-base;
@@ -121,16 +130,17 @@
   gap: $spacing-xs;
 }
 
-/* «Build SEO core» (F09-3): the run under the header. */
+/* The meta proposal (F09-6): its fields in a column; the run frame is `ContentDraft/StepRunPanel`. */
 .build {
   display: flex;
   flex-direction: column;
   gap: $spacing-sm;
 }
 
-.steps {
-  margin: 0;
-  padding-left: $spacing-lg;
+/* «Generate meta from core» (F09-6): a proposed text as the model wrote it. */
+.proposal {
   font-size: $font-size-sm;
-  color: $color-text-secondary;
+  color: $color-text-primary;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

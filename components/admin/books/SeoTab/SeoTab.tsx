@@ -7,6 +7,7 @@ import { Spinner } from '@/components/admin/shared';
 import type { SeoTargetFilter, SeoTierFilter } from './seoCore.utils';
 import type { SeoTabProps } from './SeoTab.types';
 import type { SupportedLang } from '@/lib/i18n/lang';
+import type { SeoMetaProposal } from '@/types/api-schema';
 import { SeoAddForm } from './SeoAddForm';
 import { SeoBulkBar } from './SeoBulkBar';
 import {
@@ -19,6 +20,7 @@ import {
   volumeSourceLabel,
 } from './seoCore.utils';
 import { SeoCoreBuildPanel } from './SeoCoreBuildPanel';
+import { SeoMetaPanel } from './SeoMetaPanel';
 import { SeoSection } from './SeoSection';
 import styles from './SeoTab.module.scss';
 import { useSeoTab } from './useSeoTab';
@@ -26,9 +28,16 @@ import { useSeoTab } from './useSeoTab';
 /**
  * Tab «SEO» (F09-2, `books-app-docs/features/F09-seo-core/product.md` §5): the semantic core of
  * the version by sections, move / exclude / restore, bulk actions, manual add, CSV export; the
- * «Build SEO core» run for admins (F09-3).
+ * «Build SEO core» run for admins (F09-3); the «Usage» column of the keywords in the accepted text
+ * with the «Not used in text» filter and «Generate meta from core» for admins (F09-6).
  */
-export const SeoTab: FC<SeoTabProps> = ({ isEditor, isAdmin, lang, versionId }) => {
+export const SeoTab: FC<SeoTabProps> = ({
+  isEditor,
+  isAdmin,
+  lang,
+  versionId,
+  onUseMetaProposal,
+}) => {
   if (isEditor === null) {
     return (
       <div className={styles.container}>
@@ -45,14 +54,22 @@ export const SeoTab: FC<SeoTabProps> = ({ isEditor, isAdmin, lang, versionId }) 
       </div>
     );
   }
-  return <SeoTabContent versionId={versionId} isAdmin={isAdmin} lang={lang} />;
+  return (
+    <SeoTabContent
+      versionId={versionId}
+      isAdmin={isAdmin}
+      lang={lang}
+      onUseMetaProposal={onUseMetaProposal}
+    />
+  );
 };
 
-const SeoTabContent: FC<{ versionId: string; isAdmin: boolean; lang: SupportedLang }> = ({
-  versionId,
-  isAdmin,
-  lang,
-}) => {
+const SeoTabContent: FC<{
+  versionId: string;
+  isAdmin: boolean;
+  lang: SupportedLang;
+  onUseMetaProposal?: (proposal: SeoMetaProposal) => void;
+}> = ({ versionId, isAdmin, lang, onUseMetaProposal }) => {
   const tab = useSeoTab(versionId);
   const { core } = tab;
   const build = useSeoCoreWrite(versionId, isAdmin);
@@ -115,6 +132,10 @@ const SeoTabContent: FC<{ versionId: string; isAdmin: boolean; lang: SupportedLa
         />
       )}
 
+      {isAdmin && onUseMetaProposal && (
+        <SeoMetaPanel versionId={versionId} lang={lang} onUse={onUseMetaProposal} />
+      )}
+
       {core.error && !core.isFetching && (
         <div className={styles.error} role="alert">
           <p>Could not reload the SEO core, the lists may be stale: {core.error.message}</p>
@@ -166,6 +187,14 @@ const SeoTabContent: FC<{ versionId: string; isAdmin: boolean; lang: SupportedLa
             <option value="none">no group</option>
           </select>
         </label>
+        <label className={styles.check}>
+          <input
+            type="checkbox"
+            checked={tab.filters.unused}
+            onChange={(e) => tab.setFilters({ ...tab.filters, unused: e.target.checked })}
+          />
+          Not used in text
+        </label>
       </div>
 
       <SeoAddForm versionId={versionId} busy={tab.busy} onAdd={tab.addKeyword} />
@@ -187,6 +216,8 @@ const SeoTabContent: FC<{ versionId: string; isAdmin: boolean; lang: SupportedLa
         <SeoSection
           key={section.target}
           section={section}
+          usage={tab.usage.get(section.target) ?? null}
+          emptyText={tab.emptyText.get(section.target) ?? 'No keywords.'}
           selected={tab.selected}
           busy={tab.busy}
           onToggle={tab.toggle}

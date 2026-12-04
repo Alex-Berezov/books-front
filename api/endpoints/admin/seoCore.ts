@@ -1,6 +1,6 @@
 /**
- * SEO core endpoints (F09-1 backend, F09-2 tab): the keyword lists of a book version, and the
- * «Build SEO core» run (F09-3, admin only). Backend: `books/src/modules/seo-core/seo-core.controller.ts`,
+ * SEO core endpoints (F09-1 backend, F09-2 tab): the keyword lists of a book version, the
+ * «Build SEO core» run (F09-3, admin only) and the «Generate meta from core» run (F09-6, admin only). Backend: `books/src/modules/seo-core/seo-core.controller.ts`,
  * the run — `books/src/modules/translation/content-draft/content-draft.controller.ts`.
  */
 
@@ -14,6 +14,9 @@ import type {
   SeoCoreWriteEstimate,
   SeoCoreWriteState,
   SeoKeyword,
+  SeoMetaWrite,
+  SeoMetaWriteEstimate,
+  SeoMetaWriteState,
   UpdateSeoKeywordRequest,
 } from '@/types/api-schema';
 
@@ -39,6 +42,31 @@ export const startSeoCoreWrite = async (
 ): Promise<SeoCoreWrite> =>
   httpPostAuth<SeoCoreWrite>(
     `/admin/versions/${encodeURIComponent(versionId)}/drafts/seo_core_write`,
+    data
+  );
+
+/** Upper cost estimate of «Generate meta from core»; both sections empty — 409 `SEO_META_NO_KEYWORDS`. */
+export const getSeoMetaWriteEstimate = async (versionId: string): Promise<SeoMetaWriteEstimate> =>
+  httpGetAuth<SeoMetaWriteEstimate>(
+    `/admin/versions/${encodeURIComponent(versionId)}/drafts/seo_meta_write/estimate`
+  );
+
+/** The latest meta run that is not discarded; `draft: null` — none. */
+export const getSeoMetaWrite = async (versionId: string): Promise<SeoMetaWriteState> =>
+  httpGetAuth<SeoMetaWriteState>(
+    `/admin/versions/${encodeURIComponent(versionId)}/drafts/seo_meta_write`
+  );
+
+/**
+ * Starts the meta run in the background (202): it writes nothing to the version, the editor takes
+ * the proposal into the version form. Both sections empty — 409 `SEO_META_NO_KEYWORDS`.
+ */
+export const startSeoMetaWrite = async (
+  versionId: string,
+  data: { limitUsd?: string }
+): Promise<SeoMetaWrite> =>
+  httpPostAuth<SeoMetaWrite>(
+    `/admin/versions/${encodeURIComponent(versionId)}/drafts/seo_meta_write`,
     data
   );
 

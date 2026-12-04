@@ -14,6 +14,7 @@ import {
   useAnalysisWriteProposal,
 } from '@/api/hooks/useAnalysisWrite';
 import { dossierKeys } from '@/api/hooks/useDossier';
+import { seoCoreQueryKeys } from '@/api/hooks/useSeoCore';
 import { summaryWriteKeys } from '@/api/hooks/useSummaryWrite';
 import type { AnalysisWrite, AnalysisWriteItem, AnalysisWriteState } from '@/types/api-schema';
 
@@ -204,14 +205,19 @@ describe('useAnalysisWriteActions', () => {
     expect(api.discardAnalysisItem).toHaveBeenCalledWith('d1', 1);
     expect(api.acceptAllAnalysisItems).toHaveBeenCalledWith('d1');
     expect(api.discardAnalysisWriteRun).toHaveBeenCalledWith('d1');
+    // Accept и Accept all перечитывают и ядро версии (пересчёт `usage`, S8) — точечно, не весь
+    // `seo-core`: ход ядра и ход меты не трогаются.
     expect(keys(spy)).toEqual([
       analysisWriteKeys.latest('v1'),
       analysisWriteKeys.proposals('d1'),
+      seoCoreQueryKeys.core('v1'),
       analysisWriteKeys.latest('v1'),
       analysisWriteKeys.latest('v1'),
       analysisWriteKeys.proposals('d1'),
+      seoCoreQueryKeys.core('v1'),
       analysisWriteKeys.latest('v1'),
     ]);
+    expect(spy).toHaveBeenCalledTimes(8);
   });
 
   it('Regenerate sends the remark and drops the old content of that proposal only', async () => {

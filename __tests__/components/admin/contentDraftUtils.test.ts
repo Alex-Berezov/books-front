@@ -14,6 +14,7 @@ import type {
   ContentDraftAcceptAll,
   ContentDraftDiscardRun,
   ContentDraftRun,
+  SeoMetaWrite,
 } from '@/types/api-schema';
 
 /**
@@ -125,6 +126,37 @@ describe('contentDraftKindOf', () => {
       )
     ).toBe('seo_core_write');
     expect(contentDraftKindOf(as({ id: 'd1', items: [], steps: [] }))).toBe('analysis_write');
+  });
+
+  // F09-6: ход меты («Discard run» отвечает им) узнаётся по `proposal` — до `steps`, иначе ушёл
+  // бы в ход анализа; ход сборки ядра по-прежнему раньше (`batchesDone`).
+  it('the meta run is told by proposal, before steps; the core run keeps its place', () => {
+    const meta: SeoMetaWrite = {
+      id: 'm1',
+      bookVersionId: 'v1',
+      status: 'discarded',
+      language: 'en',
+      failedReason: null,
+      operation: {
+        id: 'op1',
+        kind: 'draft',
+        status: 'cancelled',
+        pauseReason: null,
+        bookVersionId: 'v1',
+        limitUsd: '0.10000000',
+        reservedUsd: '0.00000000',
+        spentUsd: '0.00000000',
+        createdAt: '2026-12-04T10:00:00.000Z',
+        updatedAt: '2026-12-04T10:00:00.000Z',
+      },
+      steps: [{ name: 'meta', status: 'done', note: null }],
+      proposal: { metaTitle: 'T', metaDescription: null, description: null },
+      costUsd: '0.00000000',
+      createdAt: '2026-12-04T10:00:00.000Z',
+      updatedAt: '2026-12-04T10:00:00.000Z',
+    };
+    expect(contentDraftKindOf(meta)).toBe('seo_meta_write');
+    expect(contentDraftKindOf({ ...meta, steps: [] })).toBe('seo_meta_write');
   });
 
   it('a world run before the choice of characters (candidates: null) is still a world run', () => {

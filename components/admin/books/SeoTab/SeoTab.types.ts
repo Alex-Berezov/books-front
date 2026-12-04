@@ -1,5 +1,5 @@
 import type { SupportedLang } from '@/lib/i18n/lang';
-import type { SeoTarget } from '@/types/api-schema';
+import type { SeoMetaProposal, SeoTarget } from '@/types/api-schema';
 
 /** Section picked for a move or an add; `entityKey` — only for `world_entity`. */
 export interface SeoPick {
@@ -31,4 +31,9 @@ export interface SeoTabProps {
    */
   isAdmin: boolean;
   lang: SupportedLang;
+  /**
+   * «Use in form» of the «Generate meta from core» proposal (F09-6, admin only): the page puts it
+   * into the version form on Overview without saving. Absent — the meta panel is not shown.
+   */
+  onUseMetaProposal?: (proposal: SeoMetaProposal) => void;
 }

@@ -1,16 +1,21 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm, type Resolver } from 'react-hook-form';
 import type { BookFormData } from './BookForm.types';
 import type { SupportedLang } from '@/lib/i18n/lang';
 import type { BookVersionDetail } from '@/types/api-schema';
 import { buildBookVersionSchema, requiredContentFieldsFor } from './bookVersionSchema';
+import { versionHoldsPrefill, writePrefill, type BookFormPrefill } from './seoPrefill';
 
 interface UseBookFormProps {
   lang: SupportedLang;
   initialData?: BookVersionDetail;
   initialTitle?: string;
   initialAuthor?: string;
+  /** Proposal values put over the loaded version (F09-6); not saved by the form itself. */
+  prefill?: BookFormPrefill | null;
+  /** The form was reset over an applied proposal: the owner of `prefill` drops it. */
+  onPrefillCleared?: () => void;
 }
 
 /**
@@ -23,7 +28,7 @@ export const versionSlugOf = (version: BookVersionDetail): string =>
   version.slug || version.bookSlug || '';
 
 export const useBookForm = (props: UseBookFormProps) => {
-  const { lang, initialData, initialTitle, initialAuthor } = props;
+  const { lang, initialData, initialTitle, initialAuthor, prefill, onPrefillCleared } = props;
 
   // Черновик сохраняется с любым наполнением; у версии, которая уже выходила наружу, нельзя
   // стереть заполненные описание и обложку. Разбор случаев — в `requiredContentFieldsFor`.
@@ -114,11 +119,41 @@ export const useBookForm = (props: UseBookFormProps) => {
         },
   });
 
-  const { reset, watch, setValue } = form;
+  const { reset, watch, setValue, getValues } = form;
+
+  /** The proposal is being put into the form: the OG sync below stays off (decision `F09 | F09-6`). */
+  const prefilling = useRef(false);
+  /** The proposal object already put into the form: a new «Use in form» brings a new object. */
+  const applied = useRef<BookFormPrefill | null>(null);
+
+  /**
+   * The version object last put into the form: a repeated run of the effect (Strict Mode, a new
+   * proposal over the same version) does not reset the form — the applied proposal would be lost.
+   */
+  const resetFor = useRef<BookVersionDetail | null>(null);
 
   // Update form when initialData changes
   useEffect(() => {
-    if (initialData) {
+    // Поля предложения получают `values`; синхронизация OG в это время молчит.
+    const put = (p: BookFormPrefill, values: BookFormPrefill) => {
+      prefilling.current = true;
+      try {
+        writePrefill(setValue, p, values);
+      } finally {
+        prefilling.current = false;
+      }
+    };
+    if (initialData && resetFor.current !== initialData) {
+      // Перечитанная версия стирает применённое предложение (`reset`); пока версия его не хранит,
+      // в поля возвращается то, что в них было (правка редактора), а не текст модели.
+      const wipesApplied =
+        resetFor.current !== null && prefill != null && applied.current === prefill;
+      const [seoMetaTitle, seoMetaDescription, description] = getValues([
+        'seoMetaTitle',
+        'seoMetaDescription',
+        'description',
+      ]);
+      resetFor.current = initialData;
       reset({
         bookSlug: versionSlugOf(initialData),
         author: initialData.author,
@@ -157,12 +192,26 @@ export const useBookForm = (props: UseBookFormProps) => {
         coverAlt: initialData.coverAlt || '',
         seoOgImageAlt: initialData.seo?.ogImageAlt || '',
       });
+      if (wipesApplied && prefill) {
+        // Версия уже хранит предложение — страница его сбрасывает; перечитана до записи (мета ещё
+        // летит, сменились категории или теги) — поля предложения возвращаются в форму.
+        if (versionHoldsPrefill(initialData, prefill)) onPrefillCleared?.();
+        else put(prefill, { seoMetaTitle, seoMetaDescription, description });
+      }
     }
-  }, [initialData, reset]);
+    // Предложение «Generate meta from core» ложится поверх загруженной версии (решение
+    // `F09 | F09-6` Q2) один раз на объект предложения, пока версию не перечитали до записи; импорт
+    // JSON и сохранение снимают предложение со страницы сами (`useBookVersionLogic`).
+    if (prefill && applied.current !== prefill) {
+      applied.current = prefill;
+      put(prefill, prefill);
+    }
+  }, [initialData, reset, prefill, setValue, getValues, onPrefillCleared]);
 
   // Auto-fill OG and Twitter fields when entering Meta Title, Meta Description, and Cover Image/Alt
   useEffect(() => {
     const subscription = watch((value, { name }) => {
+      if (prefilling.current) return;
       // Auto-fill on Meta Title input
       if (name === 'seoMetaTitle') {
         const newTitle = value.seoMetaTitle || '';

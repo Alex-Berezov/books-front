@@ -3,7 +3,7 @@
 import type { FC } from 'react';
 import { useEffect } from 'react';
 import { Button } from '@/components/admin/common/Button';
-import type { UpdateSeoKeywordRequest } from '@/types/api-schema';
+import type { SeoPlacementRequest } from '@/types/api-schema';
 import { isPickReady, pickRequest, SEO_LIMITS } from './seoCore.utils';
 import styles from './SeoTab.module.scss';
 import { SeoReasonInput, SeoTargetPicker } from './SeoTargetPicker';
@@ -16,7 +16,7 @@ export const SeoBulkBar: FC<{
   /** More than the server takes at once (`SEO_LIMITS.bulkIds`): the action is blocked. */
   tooMany: boolean;
   busy: boolean;
-  onApply: (data: UpdateSeoKeywordRequest) => Promise<boolean>;
+  onApply: (data: SeoPlacementRequest) => Promise<boolean>;
 }> = ({ versionId, count, tooMany, busy, onApply }) => {
   // Раздела по умолчанию нет (`useSeoPick`): один клик закрепил бы все выделенные строки.
   const { pick, chosen, reason, setReason, choose, reset, excluding } = useSeoPick();

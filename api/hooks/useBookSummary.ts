@@ -32,6 +32,7 @@ import type {
   UpdateBookSummarySectionRequest,
   UpsertBookSummaryRequest,
 } from '@/types/api-schema';
+import { invalidateSeoCore } from './useSeoCore';
 
 /**
  * Query keys for book summaries
@@ -88,6 +89,9 @@ export const useUpsertBookSummary = (
     ...options,
     onSuccess: (data, variables, context) => {
       queryClient.invalidateQueries({ queryKey: summaryKeys.detail(variables.versionId) });
+      // Бэкенд пересчитывает отметки `usage` ядра после ручной записи текста (F09-5): колонка
+      // «Usage» на вкладке «SEO» перечитывает ядро (F09-6).
+      void invalidateSeoCore(queryClient, variables.versionId);
       (options?.onSuccess as ((...args: unknown[]) => unknown) | undefined)?.(
         data,
         variables,
@@ -118,6 +122,7 @@ export const useUpsertBookSummaryBrief = () => {
       await queryClient.cancelQueries({ queryKey: summaryKeys.detail(versionId) });
       queryClient.setQueryData(summaryKeys.detail(versionId), data);
       void queryClient.invalidateQueries({ queryKey: summaryKeys.detail(versionId) });
+      void invalidateSeoCore(queryClient, versionId);
     },
   });
 };
@@ -152,6 +157,9 @@ export const useBookSummarySectionMutations = (versionId: string) => {
   // Идущее перечитывание списка отменяется до записи ответа: иначе оно приходит позже и возвращает
   // старый порядок (удалённый раздел, прежние номера), а следующий `from` получает 409.
   const setList = async (data: BookSummarySectionList) => {
+    // Бэкенд пересчитывает отметки `usage` ядра после ручной записи текста (F09-5): колонка
+    // «Usage» на вкладке «SEO» перечитывает ядро (F09-6).
+    void invalidateSeoCore(queryClient, versionId);
     await queryClient.cancelQueries({ queryKey: summaryKeys.sections(versionId) });
     queryClient.setQueryData<BookSummarySectionList>(summaryKeys.sections(versionId), {
       sections: data.sections,
@@ -199,6 +207,7 @@ export const useBookSummarySectionMutations = (versionId: string) => {
           : prev
       );
       if (wasFetching) void queryClient.invalidateQueries({ queryKey: listKey });
+      void invalidateSeoCore(queryClient, versionId);
     },
   });
   const remove = useMutation({

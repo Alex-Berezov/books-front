@@ -94,6 +94,7 @@ export const useWorldWriteActions = (versionId: string) => {
     acceptAll: (id) => acceptAllWorldItems(id),
     // Ответ «Regenerate» только ставит задачу: запись пустого блока придёт опросом хода.
     proposalKey: worldWriteKeys.proposal,
+    // `invalidateBookWorld` перечитывает и ядро SEO: Accept пересчитывает `usage` ключей world_entity.
     afterWrite: (runId) => {
       invalidateBookWorld(queryClient, versionId);
       return queryClient.invalidateQueries({ queryKey: worldWriteKeys.proposals(runId) });

@@ -4,10 +4,15 @@ import {
   filterSections,
   frequencyLabel,
   isPickReady,
+  isUnused,
+  type OlderServer,
   pickRequest,
   providersLabel,
+  sectionEmptyText,
+  sectionUsage,
   seoErrorText,
   SEO_NO_FILTERS,
+  usageLabel,
   volumeSourceLabel,
 } from '@/components/admin/books/SeoTab/seoCore.utils';
 import { ApiError } from '@/types/api';
@@ -29,6 +34,7 @@ const kw = (phrase: string, volume: number | null, tier: SeoKeyword['tier']): Se
   gscPosition: null,
   editorLocked: false,
   noPage: false,
+  usage: null,
 });
 
 describe('frequencyLabel', () => {
@@ -92,10 +98,12 @@ describe('filterSections', () => {
 
   it('filters by section and by group, keeping every section with no filter', () => {
     expect(filterSections(sections, SEO_NO_FILTERS)).toHaveLength(2);
-    expect(filterSections(sections, { target: 'world', tier: 'all' })).toHaveLength(1);
-    const low = filterSections(sections, { target: 'all', tier: 'low' });
+    expect(filterSections(sections, { target: 'world', tier: 'all', unused: false })).toHaveLength(
+      1
+    );
+    const low = filterSections(sections, { target: 'all', tier: 'low', unused: false });
     expect(low[0]?.keywords.map((k) => k.phrase)).toEqual(['c']);
-    const none = filterSections(sections, { target: 'all', tier: 'none' });
+    const none = filterSections(sections, { target: 'all', tier: 'none', unused: false });
     expect(none[0]?.keywords.map((k) => k.phrase)).toEqual(['b']);
   });
 
@@ -109,13 +117,13 @@ describe('filterSections', () => {
     ];
     const all = filterSections(server, SEO_NO_FILTERS);
     expect(all[0]?.keywords.map((k) => k.phrase)).toEqual(['ёлка', 'елка', 'x']);
-    const low = filterSections(server, { target: 'all', tier: 'low' });
+    const low = filterSections(server, { target: 'all', tier: 'low', unused: false });
     expect(low[0]?.keywords.map((k) => k.phrase)).toEqual(['ёлка', 'елка']);
   });
 
   it('keeps a number without a group under «no group», not only under «All groups»', () => {
     const odd: SeoCoreSection[] = [{ target: 'summary', keywords: [kw('n', 40, null)] }];
-    const none = filterSections(odd, { target: 'all', tier: 'none' });
+    const none = filterSections(odd, { target: 'all', tier: 'none', unused: false });
     expect(none[0]?.keywords.map((k) => k.phrase)).toEqual(['n']);
   });
 });
@@ -159,5 +167,107 @@ describe('pickRequest and isPickReady', () => {
     expect(isPickReady({ target: 'world_entity', entityKey: 'pierre' }, 'pierre')).toBe(false);
     expect(isPickReady({ target: 'world_entity', entityKey: 'natasha' }, 'pierre')).toBe(true);
     expect(isPickReady({ target: 'summary', entityKey: '' })).toBe(true);
+  });
+});
+
+// F09-6: использование в тексте раздела — подпись колонки, счётчик главных, фильтр «не использован».
+describe('usage (F09-6)', () => {
+  const withUsage = (phrase: string, usage: SeoKeyword['usage']): SeoKeyword => ({
+    ...kw(phrase, null, null),
+    usage,
+  });
+  const at = '2026-12-04T10:00:00.000Z';
+
+  it('the column: «—» without a checked text, otherwise found, exact and main', () => {
+    expect(usageLabel(withUsage('a', null))).toBe('—');
+    expect(
+      usageLabel(withUsage('a', { found: false, exact: 0, primary: true, checkedAt: at }))
+    ).toBe('not found, exact 0, main');
+    expect(
+      usageLabel(withUsage('a', { found: true, exact: 4, primary: false, checkedAt: at }))
+    ).toBe('found, exact 4');
+  });
+
+  it('sectionUsage counts main keys only; no checked row — no counter', () => {
+    const section = {
+      keywords: [
+        withUsage('a', { found: true, exact: 1, primary: true, checkedAt: at }),
+        withUsage('b', { found: false, exact: 0, primary: true, checkedAt: at }),
+        withUsage('c', { found: true, exact: 1, primary: false, checkedAt: at }),
+        withUsage('d', null),
+      ],
+    };
+    expect(sectionUsage(section)).toEqual({ used: 1, total: 2, missing: 1 });
+    expect(sectionUsage({ keywords: [withUsage('x', null)] })).toBeNull();
+    expect(sectionUsage({ keywords: [] })).toBeNull();
+  });
+
+  // Бэкенд выкатывается позже фронта (L-011): строка ядра старого сервера приходит без поля
+  // `usage` — колонка, счётчик раздела и фильтр не падают и не врут «0 of 0».
+  it('an older server without the usage field: «—», no counter, not «unused»', () => {
+    const older = (phrase: string): OlderServer<SeoKeyword, 'usage'> => {
+      const row: OlderServer<SeoKeyword, 'usage'> = { ...kw(phrase, null, null) };
+      delete row.usage;
+      return row;
+    };
+    expect('usage' in older('a')).toBe(false);
+    expect(usageLabel(older('a'))).toBe('—');
+    expect(isUnused(older('a'))).toBe(false);
+    expect(sectionUsage({ keywords: [older('a'), older('b')] })).toBeNull();
+    // Проверенные строки есть, а главных среди них нет — тоже без счётчика, не «0 of 0».
+    expect(
+      sectionUsage({
+        keywords: [
+          older('a'),
+          withUsage('c', { found: true, exact: 1, primary: false, checkedAt: at }),
+        ],
+      })
+    ).toBeNull();
+  });
+
+  // Под фильтром «Not used in text» раздел без проверенного текста не «без ключей».
+  it('the empty list of a section: no checked text, every checked keyword used, no keywords', () => {
+    const on = { unused: true };
+    const off = { unused: false };
+    const unchecked = {
+      target: 'summary' as const,
+      keywords: [withUsage('a', null), withUsage('b', null)],
+    };
+    const found = { found: true, exact: 1, primary: true, checkedAt: at };
+    const checked = { target: 'summary' as const, keywords: [withUsage('a', found)] };
+    expect(sectionEmptyText(unchecked, on)).toBe('No checked text yet.');
+    expect(sectionEmptyText(unchecked, off)).toBe('No keywords.');
+    // Текст проверен, всё найдено — пустой список значит «нет неиспользованных», а не «нет ключей».
+    expect(sectionEmptyText(checked, on)).toBe('Every checked keyword is in the text.');
+    expect(sectionEmptyText(checked, off)).toBe('No keywords.');
+    expect(sectionEmptyText({ target: 'summary', keywords: [] }, on)).toBe('No keywords.');
+    // Неиспользованный ключ есть, но его спрятал фильтр частоты — это не «всё использовано».
+    const hidden = {
+      target: 'summary' as const,
+      keywords: [withUsage('a', found), withUsage('b', { ...found, found: false, exact: 0 })],
+    };
+    expect(sectionEmptyText(hidden, on)).toBe('No unused keywords under these filters.');
+    // Разделы без своего текста (мета — Q16, FAQ, мир, исключённые) не проверяются вовсе.
+    for (const target of ['main_meta', 'main_faq', 'world', 'excluded'] as const) {
+      expect(sectionEmptyText({ target, keywords: [withUsage('a', null)] }, on)).toBe(
+        'Not checked against a text.'
+      );
+    }
+  });
+
+  it('the «Not used in text» filter keeps checked rows that were not found', () => {
+    const sections: SeoCoreSection[] = [
+      {
+        target: 'summary',
+        keywords: [
+          withUsage('found', { found: true, exact: 1, primary: true, checkedAt: at }),
+          withUsage('missing', { found: false, exact: 0, primary: false, checkedAt: at }),
+          withUsage('unchecked', null),
+        ],
+      },
+    ];
+    const shown = filterSections(sections, { ...SEO_NO_FILTERS, unused: true });
+    expect(shown[0].keywords.map((k) => k.phrase)).toEqual(['missing']);
+    expect(filterSections(sections, SEO_NO_FILTERS)[0].keywords).toHaveLength(3);
   });
 });

@@ -8,9 +8,10 @@ export {
   buildUpdateVersionRequest,
   buildVersionSeoPayload,
   requiredContentFieldsFor,
+  seoProposalPrefill,
   versionSlugOf,
 } from './BookForm';
-export type { RequiredContentFields } from './BookForm';
+export type { BookFormPrefill, RequiredContentFields } from './BookForm';
 export type { BookFormData, BookFormProps } from './BookForm';
 export { BookVersionTabs } from './BookVersionTabs';
 export type { BookVersionTabsProps, TabType } from './BookVersionTabs';

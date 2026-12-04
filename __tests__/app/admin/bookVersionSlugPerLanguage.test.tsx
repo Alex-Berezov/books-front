@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useBookVersionLogic } from '@/app/admin/[lang]/books/versions/[id]/useBookVersionLogic';
@@ -21,6 +23,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('notistack', () => ({ useSnackbar: () => ({ enqueueSnackbar: vi.fn() }) }));
 vi.mock('@/api/hooks', () => ({
+  // F09-6: успешное сохранение перечитывает ядро SEO версии; здесь проверяется только слаг.
+  invalidateSeoCore: vi.fn<(queryClient: unknown, versionId: string) => Promise<void>>(),
   useAudioChapters: () => ({ data: undefined }),
   useBookVersion: () => ({
     data: mocks.version,
@@ -32,6 +36,11 @@ vi.mock('@/api/hooks', () => ({
   useUpdateBookVersion: () => ({ mutateAsync: mocks.updateVersion, isPending: false }),
   useUpsertVersionSeo: () => ({ mutateAsync: mocks.upsertSeo, isPending: false }),
 }));
+
+/** Страница версии живёт под клиентом запросов (F09-6: сохранение перечитывает ядро SEO). */
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
+);
 
 const makeVersion = (overrides: Partial<BookVersionDetail> = {}): BookVersionDetail =>
   ({
@@ -74,7 +83,7 @@ describe('слаг языковой версии', () => {
 
   it('сохранение отправляет изменённый слаг в запрос версии', async () => {
     mocks.version = makeVersion();
-    const { result } = renderHook(() => useBookVersionLogic('version-ru'));
+    const { result } = renderHook(() => useBookVersionLogic('version-ru'), { wrapper });
 
     await act(async () => {
       await result.current.handleSubmit({
@@ -101,7 +110,7 @@ describe('слаг языковой версии', () => {
     ['со своим слагом', 'bratya-karamazovy', 'bratya-karamazovy'],
   ])('нетронутый слаг не отправляется: версия %s', async (_case, slug, shown) => {
     mocks.version = makeVersion({ slug });
-    const { result } = renderHook(() => useBookVersionLogic('version-ru'));
+    const { result } = renderHook(() => useBookVersionLogic('version-ru'), { wrapper });
 
     await act(async () => {
       await result.current.handleSubmit({
@@ -118,28 +127,28 @@ describe('слаг языковой версии', () => {
 
   it('F06-5b: ссылка «Open the Summary tab» (?tab=summary) открывает вкладку Summary, без неё — Overview', () => {
     mocks.version = makeVersion();
-    expect(renderHook(() => useBookVersionLogic('version-ru')).result.current.activeTab).toBe(
-      'overview'
-    );
+    expect(
+      renderHook(() => useBookVersionLogic('version-ru'), { wrapper }).result.current.activeTab
+    ).toBe('overview');
 
     window.history.pushState({}, '', '/admin/en/books/versions/version-ru?tab=summary');
     try {
-      const { result } = renderHook(() => useBookVersionLogic('version-ru'));
+      const { result } = renderHook(() => useBookVersionLogic('version-ru'), { wrapper });
       expect(result.current.activeTab).toBe('summary');
       // F07-3b: «Open the Analysis tab» из строки Analysis запуска.
       window.history.pushState({}, '', '/admin/en/books/versions/version-ru?tab=analysis');
-      expect(renderHook(() => useBookVersionLogic('version-ru')).result.current.activeTab).toBe(
-        'analysis'
-      );
+      expect(
+        renderHook(() => useBookVersionLogic('version-ru'), { wrapper }).result.current.activeTab
+      ).toBe('analysis');
       // F08-9b: «Open the World tab» из строки World запуска.
       window.history.pushState({}, '', '/admin/en/books/versions/version-ru?tab=world');
-      expect(renderHook(() => useBookVersionLogic('version-ru')).result.current.activeTab).toBe(
-        'world'
-      );
+      expect(
+        renderHook(() => useBookVersionLogic('version-ru'), { wrapper }).result.current.activeTab
+      ).toBe('world');
       window.history.pushState({}, '', '/admin/en/books/versions/version-ru?tab=nonsense');
-      expect(renderHook(() => useBookVersionLogic('version-ru')).result.current.activeTab).toBe(
-        'overview'
-      );
+      expect(
+        renderHook(() => useBookVersionLogic('version-ru'), { wrapper }).result.current.activeTab
+      ).toBe('overview');
     } finally {
       window.history.pushState({}, '', '/');
     }

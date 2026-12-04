@@ -9,3 +9,5 @@ export {
 export { buildBookVersionSchema, requiredContentFieldsFor } from './bookVersionSchema';
 export type { RequiredContentFields } from './bookVersionSchema';
 export { versionSlugOf } from './useBookForm';
+export { seoProposalPrefill } from './seoPrefill';
+export type { BookFormPrefill } from './seoPrefill';

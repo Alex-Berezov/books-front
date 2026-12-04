@@ -8,8 +8,8 @@ import {
 
 describe('llm-stages', () => {
   it('каждому этапу настроек — название без подчёркиваний и пояснение', () => {
-    // 25 этапов реестра бэкенда на 01.12.2026 (`*_STAGE` в модулях перевода, `T187`; +4 хода мира F08-4a, +1 страница пары F08-8e, +2 хода SEO-ядра F09-3).
-    expect(Object.keys(LLM_STAGE_LABELS)).toHaveLength(25);
+    // 26 этапов реестра бэкенда на 04.12.2026 (`*_STAGE` в модулях перевода, `T187`; +4 хода мира F08-4a, +1 страница пары F08-8e, +2 хода SEO-ядра F09-3, +1 ход меты F09-6).
+    expect(Object.keys(LLM_STAGE_LABELS)).toHaveLength(26);
     for (const [stage, label] of Object.entries(LLM_STAGE_LABELS)) {
       expect(label.title, stage).not.toContain('_');
       expect(label.title, stage).not.toBe(stage);
@@ -40,6 +40,13 @@ describe('llm-stages', () => {
     expect(hasLlmStageLabel('seo_core_classify')).toBe(true);
     expect(llmStageLabel('seo_core_expand').title).toBe('SEO: расширение ядра');
     expect(llmStageLabel('seo_core_classify').title).toBe('SEO: разметка запросов');
+  });
+
+  it('этап хода «Generate meta from core» (`SEO_META_WRITE_STAGE` бэкенда, F09-6) подписан по-русски', () => {
+    expect(hasLlmStageLabel('seo_meta_write')).toBe(true);
+    expect(llmStageLabel('seo_meta_write').title).toBe('SEO: мета главной и описание');
+    expect(llmStageLabel('seo_meta_write').description).toContain('main_meta');
+    expect(llmStageLabel('seo_meta_write').description).toContain('main_description');
   });
 
   it('этап без подписи — техническое имя без пояснения, и для имени из прототипа тоже', () => {

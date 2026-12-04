@@ -3,7 +3,7 @@
 import type { FC, FormEvent } from 'react';
 import { useState } from 'react';
 import { Button } from '@/components/admin/common/Button';
-import type { UpdateSeoKeywordRequest } from '@/types/api-schema';
+import type { SeoPlacementRequest } from '@/types/api-schema';
 import { hasPhraseText, isPickReady, pickRequest, SEO_LIMITS } from './seoCore.utils';
 import styles from './SeoTab.module.scss';
 import { SeoReasonInput, SeoTargetPicker } from './SeoTargetPicker';
@@ -16,7 +16,7 @@ import { useSeoPick } from './useSeoPick';
 export const SeoAddForm: FC<{
   versionId: string;
   busy: boolean;
-  onAdd: (phrase: string, data: UpdateSeoKeywordRequest) => Promise<boolean>;
+  onAdd: (phrase: string, data: SeoPlacementRequest) => Promise<boolean>;
 }> = ({ versionId, busy, onAdd }) => {
   const [phrase, setPhrase] = useState('');
   const { pick, chosen, reason, setReason, choose, reset, excluding } = useSeoPick();

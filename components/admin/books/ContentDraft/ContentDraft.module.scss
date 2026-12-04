@@ -151,3 +151,29 @@
   font-size: $font-size-sm;
   font-weight: $font-weight-medium;
 }
+
+/*
+ * Кнопки и отказы шагового хода вкладки «SEO» (`StepRunPanel`) — как на вкладке до переноса рамки
+ * (`SeoTab.module.scss`): кнопки по нижнему краю, отказ хранит переводы строк. Панели хода текста
+ * (`WriteRunPanel`) берут свои `.actions` и `.error`.
+ */
+.stepActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: $spacing-sm;
+}
+
+.stepError {
+  color: $color-error;
+  font-size: $font-size-sm;
+  white-space: pre-line;
+}
+
+/* Шаги хода вкладки «SEO» (`StepRunPanel`): сборка ядра и мета — нумерованным списком. */
+.stepList {
+  margin: 0;
+  padding-left: $spacing-lg;
+  font-size: $font-size-sm;
+  color: $color-text-secondary;
+}

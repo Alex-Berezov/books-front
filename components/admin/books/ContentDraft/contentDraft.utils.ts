@@ -73,6 +73,14 @@ export const DRAFT_FAILURES: Readonly<Record<string, string>> = {
   EXTERNAL_UNVERIFIED: 'no statement of the block was confirmed by a source',
 };
 
+/**
+ * Отказ хода по шагам целиком (`STEP_ERROR`): общий у хода ядра SEO и хода меты, каждый добавляет
+ * его к своей таблице поверх `DRAFT_FAILURES`.
+ */
+export const STEP_FAILURES: Readonly<Record<string, string>> = {
+  STEP_ERROR: 'a step failed',
+};
+
 const SOURCE_REASON: Record<string, string> = {
   SOURCE_UNREACHABLE: 'did not open',
   SOURCE_UNRELATED: 'names neither the book nor the author',
@@ -167,31 +175,35 @@ export const runStartLossText = <I extends { regenerating: boolean }>(
 };
 
 /**
- * Вид хода в ответе общих ручек `content-drafts/:id/*` (форма по виду строки). Ход «Build SEO core»
- * (`seo_core_write`, F09-3) приходит только ответом «Discard run» (`ContentDraftDiscardRun`):
- * предложений у него нет (решения арбитра `F09 | F09-3` Q9, `F09 | F09-3 круг 1` R2).
+ * Вид хода в ответе общих ручек `content-drafts/:id/*` (форма по виду строки). Ходы «Build SEO core»
+ * (`seo_core_write`, F09-3) и «Generate meta from core» (`seo_meta_write`, F09-6) приходят только
+ * ответом «Discard run» (`ContentDraftDiscardRun`): предложений-пунктов у них нет (решения арбитра
+ * `F09 | F09-3` Q9, `F09 | F09-3 круг 1` R2).
  */
 export type ContentDraftKind =
   | 'summary_write'
   | 'analysis_write'
   | 'world_write'
-  | 'seo_core_write';
+  | 'seo_core_write'
+  | 'seo_meta_write';
 
 /**
- * Вид хода по форме ответа общей ручки — одно правило на все ходы: ход SEO отличает `batchesDone`
- * (проверка первой: у него тоже есть `steps`), ход мира — `candidates`, ход анализа — `steps` без
- * `candidates`, остальное — ход пересказа.
+ * Вид хода по форме ответа общей ручки — одно правило на все ходы: ход сборки ядра отличает
+ * `batchesDone`, ход меты — `proposal` (обе проверки первыми: у них тоже есть `steps`), ход мира —
+ * `candidates`, ход анализа — `steps` без `candidates`, остальное — ход пересказа.
  */
 export const contentDraftKindOf = (
   run: ContentDraftDiscardRun | ContentDraftAcceptAll
 ): ContentDraftKind =>
   'batchesDone' in run
     ? 'seo_core_write'
-    : 'candidates' in run
-      ? 'world_write'
-      : 'steps' in run
-        ? 'analysis_write'
-        : 'summary_write';
+    : 'proposal' in run
+      ? 'seo_meta_write'
+      : 'candidates' in run
+        ? 'world_write'
+        : 'steps' in run
+          ? 'analysis_write'
+          : 'summary_write';
 
 /**
  * Пропущенные пункты из тела 409 «не готов» (обрыв «Accept all», код `notReadyCode` своего хода);

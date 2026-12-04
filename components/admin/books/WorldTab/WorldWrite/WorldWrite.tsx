@@ -11,6 +11,8 @@ import {
 import {
   AcceptAll,
   AcceptAllOutcome,
+  SeoEntityCoverageList,
+  showsSeoCoverage,
   useAcceptAll,
   useWrittenBlocks,
   WriteRunPanel,
@@ -22,6 +24,7 @@ import type {
   WorldWriteItem,
 } from '@/types/api-schema';
 import {
+  entityName,
   isPending,
   progressText,
   type RunNames,
@@ -118,6 +121,11 @@ export const WorldWrite: FC<WorldWriteProps> = ({ versionId, lang }) => {
       )}
 
       {run && <WorldWriteSteps run={run} />}
+
+      {/* Решение `F09 | F09-6` Q7: сводка мира — по страницам сущностей, предупреждения с сервера. */}
+      {run && showsSeoCoverage(run) && (
+        <SeoEntityCoverageList coverage={run.seoCoverage} nameOf={(key) => entityName(run, key)} />
+      )}
 
       {/* Итог «Accept all» остаётся на экране и тогда, когда принимать уже нечего. */}
       {run && ready && (acceptable.length > 0 || allResult !== null) && (

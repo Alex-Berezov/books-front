@@ -138,6 +138,11 @@ export const LLM_STAGE_LABELS: Readonly<Record<string, LlmStageLabel>> = {
     description:
       'SEO-ядро версии: оценивает частоту (high / mid / low), исключает чужое произведение и нецелевое, называет раздел тому, что не решили правила кода.',
   },
+  seo_meta_write: {
+    title: 'SEO: мета главной и описание',
+    description:
+      'SEO-ядро версии, ход «Generate meta from core»: предлагает title и meta description главной страницы книги по ключам main_meta и описание версии по ключам main_description; в версию не пишет, предложение принимает редактор.',
+  },
 };
 
 /**

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSnackbar } from 'notistack';
 import { getBook } from '@/api/endpoints/admin/books';
@@ -15,15 +15,20 @@ import {
   buildImportVersionPayload,
   buildUpdateVersionRequest,
   buildVersionSeoPayload,
+  seoProposalPrefill,
   versionSlugOf,
 } from '@/components/admin/books';
 import {
   LINKABLE_VERSION_TABS,
   VERSION_TAB_PARAM,
 } from '@/components/admin/books/BookVersionTabs/versionTab.constants';
-import type { BookFormData, TabType } from '@/components/admin/books';
+import type { BookFormData, BookFormPrefill, TabType } from '@/components/admin/books';
 import type { ApiError } from '@/types/api';
-import type { UpdateBookVersionRequest, CreateBookVersionRequest } from '@/types/api-schema';
+import type {
+  UpdateBookVersionRequest,
+  CreateBookVersionRequest,
+  SeoMetaProposal,
+} from '@/types/api-schema';
 
 export const useBookVersionLogic = (versionId: string) => {
   const router = useRouter();
@@ -39,6 +44,18 @@ export const useBookVersionLogic = (versionId: string) => {
     if (linked) setActiveTab(linked);
   }, []);
   const [isImporting, setIsImporting] = useState(false);
+  /**
+   * «Use in form» of the «Generate meta from core» proposal (F09-6, decision `F09 | F09-6` Q2): the
+   * values wait here, in the page, while the form on Overview is unmounted; nothing is saved until
+   * the editor presses «Update Version». A successful save drops them.
+   */
+  const [formPrefill, setFormPrefill] = useState<BookFormPrefill | null>(null);
+  const applySeoMetaProposal = (proposal: SeoMetaProposal) => {
+    setFormPrefill(seoProposalPrefill(proposal));
+    setActiveTab('overview');
+  };
+  /** The form was reset over the applied proposal (a re-read of the version): it is gone. */
+  const clearFormPrefill = useCallback(() => setFormPrefill(null), []);
 
   // Load version data
   const { data: version, error, isLoading, refetch } = useBookVersion(versionId);
@@ -197,6 +214,8 @@ export const useBookVersionLogic = (versionId: string) => {
       enqueueSnackbar('Book data imported successfully across all languages', {
         variant: 'success',
       });
+      // Импорт записал мету и описание сам: прежнее предложение меты больше не ложится в форму.
+      setFormPrefill(null);
       await refetch();
     } catch (err) {
       console.error('Import error:', err);
@@ -212,6 +231,9 @@ export const useBookVersionLogic = (versionId: string) => {
    * Form submission handler
    */
   const handleSubmit = async (formData: BookFormData) => {
+    // Предложение, которое было в форме при отправке: «Use in form» нового хода, нажатая, пока
+    // запись идёт, своё предложение не теряет (ревью круг 7).
+    const submitted = formPrefill;
     // Слаг принадлежит этой языковой версии и уходит в её же запрос (`slug` в
     // `buildUpdateVersionRequest`). `Book.slug` общий на все языки, отсюда его не трогаем:
     // иначе слаг, сгенерированный в одном языке, становился слагом всех остальных.
@@ -241,6 +263,8 @@ export const useBookVersionLogic = (versionId: string) => {
 
       // Force refetch to get fresh data from backend
       const refetchResult = await refetch();
+      // Предложение меты сохранено вместе с формой — дальше форма показывает сохранённое.
+      setFormPrefill((prev) => (prev === submitted ? null : prev));
 
       // ⚠️ WARNING: Check if backend returned all SEO fields
       const sentFields = Object.keys(seoData);
@@ -275,6 +299,9 @@ export const useBookVersionLogic = (versionId: string) => {
     isLoading,
     activeTab,
     setActiveTab,
+    formPrefill,
+    clearFormPrefill,
+    applySeoMetaProposal,
     isSubmitting,
     publishBlockedReason,
     handleSubmit,
