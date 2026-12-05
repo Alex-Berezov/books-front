@@ -754,6 +754,10 @@
       "versions[].createdAt",
       "versions[].description",
       "versions[].editionPublishedYear",
+      "versions[].editorialFaq",
+      "versions[].editorialFaq[].answer",
+      "versions[].editorialFaq[].isSpoiler",
+      "versions[].editorialFaq[].question",
       "versions[].faq",
       "versions[].faq[].answer",
       "versions[].faq[].question",
@@ -10509,6 +10513,7 @@
       "chapterChanges",
       "costUsd",
       "createdAt",
+      "dropped",
       "droppedQuotes",
       "droppedQuotes[].chapter",
       "droppedQuotes[].key",
@@ -10521,6 +10526,8 @@
       "droppedSources[].key",
       "droppedSources[].reason",
       "droppedSources[].title",
+      "dropped[].question",
+      "dropped[].reason",
       "events",
       "eventsOff",
       "events[].aliases",
@@ -10670,7 +10677,8 @@
       "terms[].key",
       "terms[].name",
       "updatedAt",
-      "waitingFor"
+      "waitingFor",
+      "written"
     ]
   },
   {

@@ -8,6 +8,7 @@ import type { BookOverviewWorldKey } from './book-world';
 import type { Category } from './categories';
 import type { Chapter } from './chapters';
 import type { ISODate, PublicationStatus, SupportedLang, UUID, VersionType } from './common';
+import type { EditorialFaqItem } from './faq';
 import type { SeoData } from './pages';
 import type { Tag } from './tags';
 
@@ -43,6 +44,11 @@ export interface VersionPreview {
   characters?: { name: string; description?: string }[] | null;
   quotes?: { text: string; author?: string }[] | null;
   faq?: { question: string; answer: string }[] | null;
+  /**
+   * Блок «Вопросы о книге» (F09-7): пары `FaqItem` со статусом `read`, по порядку, не больше 12; пустой
+   * массив, когда их нет. Ручка обзора книги отдаёт его у каждой версии; это не Json-поле `faq` выше.
+   */
+  editorialFaq?: EditorialFaqItem[];
   themes?: string[] | null;
   alternativeTitles?: string[] | null;
   shortDescription?: string | null;

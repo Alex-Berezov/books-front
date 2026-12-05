@@ -159,6 +159,27 @@ describe('contentDraftKindOf', () => {
     expect(contentDraftKindOf({ ...meta, steps: [] })).toBe('seo_meta_write');
   });
 
+  // F09-7a: ход FAQ («Discard run» отвечает им) узнаётся по `dropped` — до `steps`, иначе ушёл бы
+  // в ход анализа.
+  it('the FAQ run is told by dropped, before steps', () => {
+    const faq = as({
+      id: 'f1',
+      steps: [{ name: 'write', status: 'done', note: null }],
+      written: 2,
+      dropped: [],
+    }) as unknown as ContentDraftDiscardRun;
+    expect(contentDraftKindOf(faq)).toBe('faq_write');
+    expect(contentDraftKindOf(as({ id: 'd1', items: [], steps: [] }))).toBe('analysis_write');
+    // У анализа и мира `dropped` живёт только внутри шагов — на верхнем уровне его нет.
+    const stepDropped = [{ name: 'write', status: 'done', dropped: [] }];
+    expect(contentDraftKindOf(as({ id: 'd2', items: [], steps: stepDropped }))).toBe(
+      'analysis_write'
+    );
+    expect(contentDraftKindOf(as({ id: 'd3', steps: stepDropped, candidates: null }))).toBe(
+      'world_write'
+    );
+  });
+
   it('a world run before the choice of characters (candidates: null) is still a world run', () => {
     expect(contentDraftKindOf(as({ id: 'd1', steps: [], candidates: null }))).toBe('world_write');
     expect(

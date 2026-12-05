@@ -185,11 +185,13 @@ export type ContentDraftKind =
   | 'analysis_write'
   | 'world_write'
   | 'seo_core_write'
-  | 'seo_meta_write';
+  | 'seo_meta_write'
+  | 'faq_write';
 
 /**
  * Вид хода по форме ответа общей ручки — одно правило на все ходы: ход сборки ядра отличает
- * `batchesDone`, ход меты — `proposal` (обе проверки первыми: у них тоже есть `steps`), ход мира —
+ * `batchesDone`, ход меты — `proposal`, ход FAQ (F09-7a) — `dropped` (все три проверки первыми: у них
+ * тоже есть `steps`), ход мира —
  * `candidates`, ход анализа — `steps` без `candidates`, остальное — ход пересказа.
  */
 export const contentDraftKindOf = (
@@ -199,11 +201,13 @@ export const contentDraftKindOf = (
     ? 'seo_core_write'
     : 'proposal' in run
       ? 'seo_meta_write'
-      : 'candidates' in run
-        ? 'world_write'
-        : 'steps' in run
-          ? 'analysis_write'
-          : 'summary_write';
+      : 'dropped' in run
+        ? 'faq_write'
+        : 'candidates' in run
+          ? 'world_write'
+          : 'steps' in run
+            ? 'analysis_write'
+            : 'summary_write';
 
 /**
  * Пропущенные пункты из тела 409 «не готов» (обрыв «Accept all», код `notReadyCode` своего хода);

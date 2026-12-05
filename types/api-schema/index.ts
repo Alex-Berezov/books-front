@@ -814,3 +814,21 @@ export type {
   SeoVolumeTier,
   UpdateSeoKeywordRequest,
 } from './seo-core';
+
+// FAQ (F09-7)
+export type {
+  BookFaqItem,
+  CreateBookFaqItemRequest,
+  EditorialFaqItem,
+  FaqDropReason,
+  FaqItemOrigin,
+  FaqItemStatus,
+  FaqWrite,
+  FaqWriteDrop,
+  FaqWriteEstimate,
+  FaqWriteState,
+  FaqWriteStep,
+  FaqWriteStepName,
+  ReorderBookFaqRequest,
+  UpdateBookFaqItemRequest,
+} from './faq';

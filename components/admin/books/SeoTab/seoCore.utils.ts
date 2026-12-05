@@ -117,13 +117,15 @@ export const sectionUsage = (section: {
 /**
  * Sections whose rows are checked against a text — a hand copy of `USAGE_TARGETS`
  * (`books/src/modules/seo-core/seo-usage.service.ts`); `main_meta` is not checked (decision
- * `F09 | F09-6` Q16), FAQ, world and excluded rows have no text of their own.
+ * `F09 | F09-6` Q16), world and excluded rows have no text of their own. `main_faq` is checked against
+ * the read FAQ pairs of the version (decision `F09 | F09-7a` Q10).
  */
 const USAGE_TARGETS: readonly SeoTarget[] = [
   'summary',
   'analysis',
   'world_entity',
   'main_description',
+  'main_faq',
 ];
 
 /**

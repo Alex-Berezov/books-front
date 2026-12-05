@@ -7,10 +7,10 @@ import {
   type ContentDraftKind,
 } from './contentDraft.utils';
 
-/** Ходы, у которых «Accept all» называет пропущенные пункты (`skipped`): анализ и мир; у ходов SEO предложений нет. */
+/** Ходы, у которых «Accept all» называет пропущенные пункты (`skipped`): анализ и мир; у ходов SEO и FAQ предложений нет. */
 export type AcceptAllKind = Exclude<
   ContentDraftKind,
-  'summary_write' | 'seo_core_write' | 'seo_meta_write'
+  'summary_write' | 'seo_core_write' | 'seo_meta_write' | 'faq_write'
 >;
 
 /** Код 409 хода, который обрывает проход «Accept all»: ход не готов (новый ход, отказ, сброс). */
