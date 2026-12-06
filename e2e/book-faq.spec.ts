@@ -40,7 +40,14 @@ test.describe('Book page: «Questions about the book» (F09-7b, §9)', () => {
     // Решение арбитра `F09 | F09-7b` круг 1, В1: свёрнута вся пара - видна только пометка.
     const spoilerQuestion = block.getByText(SPOILER_QUESTION);
     await expect(spoilerQuestion).toBeHidden();
-    await block.getByText(dict.common.faqSpoiler, { exact: true }).click();
+    // `<summary>` своей пары (по её вопросу внутри `<details>`), а не первой спойлерной:
+    // `getByText('Spoiler', { exact: true })` элемента не находит - пометка делит текст
+    // с вложенной подсказкой (`FaqBlock.tsx`).
+    const spoilerSummary = block
+      .locator('details', { has: page.getByText(SPOILER_QUESTION) })
+      .locator('summary');
+    await expect(spoilerSummary).toContainText(dict.common.faqSpoiler);
+    await spoilerSummary.click();
     await expect(spoilerQuestion).toBeVisible();
     await expect(block.getByText(SPOILER_ANSWER)).toBeVisible();
   });
