@@ -566,8 +566,21 @@ jobs:
           # Без этой пробы старый образ красил бы `e2e/book-faq.spec.ts` строкой «нет вопроса»,
           # и причину пришлось бы искать во фронте. Источник формы - `editorialFaq` в
           # `books/src/modules/book/dto/book-overview-response.dto.ts`; правишь там - правь здесь.
-          if ! curl -fsS "http://127.0.0.1:5000/api/en/books/harry-potter/overview" -o "$RUNNER_TEMP/faq-book.json"; then
-            echo "::error::Ручка /api/en/books/harry-potter/overview не ответила 200."
+          # Слаг - английской версии, а не книги: на слаг книги `harry-potter` ручка отвечает 301
+          # на слаг версии (`book.service.ts`, RedirectException), и `curl -f` сохранил бы текст
+          # редиректа вместо JSON. Слаг версии - из `books/prisma/seed.ts` (`VERSION_SEEDS`, en).
+          # Спека `e2e/book-faq.spec.ts` открывает страницу по слагу книги: этот 301 проверяется
+          # отдельно, иначе его поломка красила бы спеку строкой «нет вопроса».
+          redirect=$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' "http://127.0.0.1:5000/api/en/books/harry-potter/overview") || redirect=000
+          if [ "$redirect" != "301 http://127.0.0.1:5000/api/en/books/harry-potter-and-the-philosophers-stone/overview" ]; then
+            echo "::error::Слаг книги harry-potter не ведёт 301 на слаг английской версии: $redirect."
+            echo "Сверь books/prisma/seed.ts (VERSION_SEEDS, en) и books/src/modules/book/book.service.ts (RedirectException)."
+            exit 1
+          fi
+          # Код ответа - явно: `curl -f` считает 3xx успехом.
+          code=$(curl -sS -o "$RUNNER_TEMP/faq-book.json" -w '%{http_code}' "http://127.0.0.1:5000/api/en/books/harry-potter-and-the-philosophers-stone/overview") || code=000
+          if [ "$code" != "200" ]; then
+            echo "::error::Ручка /api/en/books/harry-potter-and-the-philosophers-stone/overview ответила $code, а не 200 (слаг версии - books/prisma/seed.ts, VERSION_SEEDS)."
             exit 1
           fi
           if ! faq=$(jq -e '[.versions[] | select(.language == "en") | (.editorialFaq // [])[]] | length' "$RUNNER_TEMP/faq-book.json"); then
