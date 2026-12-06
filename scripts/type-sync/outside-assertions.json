@@ -1,8 +1,8 @@
 {
-  "callSites": 366,
-  "assertions": 351,
+  "callSites": 375,
+  "assertions": 359,
   "noResponseSchema": 0,
-  "noBodyResponse": 15,
+  "noBodyResponse": 16,
   "unnamedCallType": 0,
   "namesOutsideBarrel": 0
 }

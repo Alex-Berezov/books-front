@@ -1,6 +1,7 @@
 /**
  * SEO core endpoints (F09-1 backend, F09-2 tab): the keyword lists of a book version, the
- * «Build SEO core» run (F09-3, admin only) and the «Generate meta from core» run (F09-6, admin only). Backend: `books/src/modules/seo-core/seo-core.controller.ts`,
+ * «Build SEO core» run (F09-3, admin only), the «Generate meta from core» run (F09-6, admin only)
+ * and the «Write FAQ» run (F09-7, admin only). Backend: `books/src/modules/seo-core/seo-core.controller.ts`,
  * the run — `books/src/modules/translation/content-draft/content-draft.controller.ts`.
  */
 
@@ -8,6 +9,9 @@ import { downloadAuthFile, httpGetAuth, httpPatchAuth, httpPostAuth } from '@/li
 import type {
   AddSeoKeywordRequest,
   BulkSeoKeywordsRequest,
+  FaqWrite,
+  FaqWriteEstimate,
+  FaqWriteState,
   SeoBulkResult,
   SeoCore,
   SeoCoreWrite,
@@ -69,6 +73,30 @@ export const startSeoMetaWrite = async (
     `/admin/versions/${encodeURIComponent(versionId)}/drafts/seo_meta_write`,
     data
   );
+
+/**
+ * Upper cost estimate of «Write FAQ»; an empty `main_faq` section — 409 `SEO_FAQ_NO_KEYWORDS`, no
+ * summary and no analysis — 409 `SEO_FAQ_NO_SOURCE`.
+ */
+export const getFaqWriteEstimate = async (versionId: string): Promise<FaqWriteEstimate> =>
+  httpGetAuth<FaqWriteEstimate>(
+    `/admin/versions/${encodeURIComponent(versionId)}/drafts/faq_write/estimate`
+  );
+
+/** The latest FAQ run that is not discarded; `draft: null` — none. */
+export const getFaqWrite = async (versionId: string): Promise<FaqWriteState> =>
+  httpGetAuth<FaqWriteState>(`/admin/versions/${encodeURIComponent(versionId)}/drafts/faq_write`);
+
+/**
+ * Starts the FAQ run in the background (202): it writes `draft` items itself, replacing the `draft`
+ * items of the previous run; `read` and manual items stay. Refusals — as the estimate, plus
+ * `DRAFT_IN_PROGRESS`.
+ */
+export const startFaqWrite = async (
+  versionId: string,
+  data: { limitUsd?: string }
+): Promise<FaqWrite> =>
+  httpPostAuth<FaqWrite>(`/admin/versions/${encodeURIComponent(versionId)}/drafts/faq_write`, data);
 
 /** Manual add: pinned (`editorLocked`), a phrase already in the core answers 409. */
 export const addSeoKeyword = async (

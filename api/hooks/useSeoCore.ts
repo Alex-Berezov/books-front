@@ -60,9 +60,10 @@ export const seoRunRefetchInterval = (
 
 /**
  * Start, «Continue» of a paused operation and the cancel of a step run of the SEO tab: each re-reads
- * the run; `afterDiscard` — what else a cancel re-reads (a step may have written already).
+ * the run; `afterDiscard` — what else a cancel re-reads (a step may have written already). Shared
+ * with the «Write FAQ» run (`useBookFaq.ts`).
  */
-const useSeoRunActions = (
+export const useSeoRunActions = (
   runKey: QueryKey,
   startRun: (data: { limitUsd?: string }) => Promise<unknown>,
   afterDiscard?: (queryClient: QueryClient) => Promise<unknown>

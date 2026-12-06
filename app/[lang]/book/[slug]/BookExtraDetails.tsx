@@ -30,6 +30,11 @@ interface BookExtraDetailsProps {
    * персонажей, а без персонажей - на их месте.
    */
   heroesSlot?: ReactNode;
+  /**
+   * На странице есть «Вопросы о книге» (F09-7b): ручные пары версии тогда не показываются -
+   * один блок вопросов на странице (решение арбитра `F09 | F09-7b`).
+   */
+  hasEditorialFaq?: boolean;
 }
 
 export default function BookExtraDetails({
@@ -38,6 +43,7 @@ export default function BookExtraDetails({
   characterPages,
   characterMore,
   heroesSlot,
+  hasEditorialFaq = false,
 }: BookExtraDetailsProps) {
   const { t } = useTranslation();
 
@@ -111,9 +117,12 @@ export default function BookExtraDetails({
         </div>
       )}
 
-      {/* FAQ Section */}
-      {activeVersion.faq && activeVersion.faq.length > 0 && (
-        <FaqBlock items={activeVersion.faq} title={t('book.faqTitle')} />
+      {/*
+        Ручные пары версии (Json `faq`) - только пока нет «Вопросов о книге» под описанием: на странице
+        один блок вопросов, без разметки FAQPage (решение арбитра `F09 | F09-7b`, U5).
+      */}
+      {activeVersion.faq && activeVersion.faq.length > 0 && !hasEditorialFaq && (
+        <FaqBlock items={activeVersion.faq} title={t('book.faqTitle')} showJsonLd={false} />
       )}
     </>
   );

@@ -13,6 +13,11 @@ export interface FaqItem {
    * строки `answer`.
    */
   answerNode?: ReactNode;
+  /**
+   * Пара со спойлером концовки свёрнута целиком: видна только пометка, вопрос и ответ - по клику
+   * («Вопросы о книге», решение арбитра `F09 | F09-7b` круг 1, В1). Нет поля - обычная пара.
+   */
+  isSpoiler?: boolean;
 }
 
 export interface FaqBlockProps {
@@ -62,7 +67,18 @@ export const FaqBlock: FC<FaqBlockProps> = ({
       <div className={styles.items}>
         {items.map((item, index) => (
           <details key={index} className={styles.item}>
-            <summary className={styles.question}>{item.question}</summary>
+            <summary className={styles.question}>
+              {item.isSpoiler ? (
+                <span className={styles.spoilerMark}>
+                  {t('common.faqSpoiler')}
+                  {/* Подсказка гаснет у раскрытой пары: вопрос уже на экране. */}
+                  <span className={styles.spoilerHint}> — {t('common.faqSpoilerShow')}</span>
+                </span>
+              ) : (
+                item.question
+              )}
+            </summary>
+            {item.isSpoiler ? <p className={styles.spoilerQuestion}>{item.question}</p> : null}
             <div className={styles.answer}>{item.answerNode ?? item.answer}</div>
           </details>
         ))}

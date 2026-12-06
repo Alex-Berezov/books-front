@@ -514,5 +514,21 @@ export {
   useSeoMetaWrite,
   useSeoMetaWriteActions,
   useSeoMetaWriteEstimate,
+  useSeoRunActions,
   useUpdateSeoKeyword,
 } from './useSeoCore';
+
+// FAQ items of the version on the SEO tab (F09-7, admin and content manager); «Write FAQ» run (admin)
+export {
+  faqQueryKeys,
+  invalidateBookFaq,
+  useBookFaq,
+  useCreateBookFaqItem,
+  useDeleteBookFaqItem,
+  useFaqWrite,
+  useFaqWriteActions,
+  useFaqWriteEstimate,
+  useMarkBookFaqItemRead,
+  useReorderBookFaq,
+  useUpdateBookFaqItem,
+} from './useBookFaq';

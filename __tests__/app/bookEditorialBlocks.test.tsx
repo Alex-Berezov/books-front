@@ -278,6 +278,101 @@ describe('страница книги: подпись редакции и «Об
   });
 });
 
+// F09-7b, `product.md` §9: «Вопросы о книге» под описанием - пары редакции из `editorialFaq`;
+// пусто - блока нет, ответ со спойлером свёрнут, разметки FAQPage нет (U5).
+describe('страница книги: «Вопросы о книге»', () => {
+  let page: (typeof import('@/app/[lang]/book/[slug]/page'))['default'];
+
+  beforeAll(async () => {
+    page = (await import('@/app/[lang]/book/[slug]/page')).default;
+  }, MODULE_LOAD_TIMEOUT_MS);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.getCachedBookAnalysis.mockReset();
+    mocks.getCachedBookAnalysis.mockResolvedValue(null);
+    mocks.getCachedBookSeo.mockResolvedValue(null);
+  });
+
+  const renderPage = async () => {
+    const ui = await page({ params: Promise.resolve({ lang: 'ru', slug: 'crime' }) });
+    return render(ui);
+  };
+
+  it('пар нет - нет ни блока, ни заголовка', async () => {
+    mocks.getCachedBookOverview.mockResolvedValue(overview({ editorialFaq: [] }));
+
+    const { container } = await renderPage();
+
+    expect(container.textContent).not.toContain('Вопросы о книге');
+  });
+
+  it('поля editorialFaq нет вовсе - блока нет', async () => {
+    mocks.getCachedBookOverview.mockResolvedValue(overview({}));
+
+    const { container } = await renderPage();
+
+    expect(container.textContent).not.toContain('Вопросы о книге');
+  });
+
+  it('блок под описанием: ответ текстом, пара со спойлером свёрнута целиком, FAQPage нет', async () => {
+    mocks.getCachedBookOverview.mockResolvedValue(
+      overview({
+        editorialFaq: [
+          {
+            question: 'Кто главный герой?',
+            answer: 'Родион <b>Раскольников</b>.',
+            isSpoiler: false,
+          },
+          { question: 'Чем кончается роман?', answer: 'Каторгой.', isSpoiler: true },
+        ],
+      })
+    );
+
+    const { container } = await renderPage();
+
+    const title = [...container.querySelectorAll('h2')].find(
+      (h) => h.textContent === 'Вопросы о книге'
+    );
+    expect(title).toBeDefined();
+    const block = title!.closest('section')!;
+    // Сразу под описанием (`#summary`), до «Об издании».
+    expect(block.previousElementSibling?.id).toBe('summary');
+
+    // Ответ - простой текст: разметка из строки не исполняется.
+    expect(block.querySelector('b')).toBeNull();
+    expect(block.textContent).toContain('Родион <b>Раскольников</b>.');
+
+    const [plain, spoiler] = [...block.querySelectorAll('details')];
+    expect(plain.querySelector('summary')?.textContent).toBe('Кто главный герой?');
+    // Пара со спойлером: в заголовке только пометка, вопрос и ответ - внутри свёрнутого блока.
+    expect(spoiler.open).toBe(false);
+    expect(spoiler.querySelector('summary')?.textContent).toBe('Спойлер — показать вопрос и ответ');
+    expect(spoiler.textContent).toContain('Чем кончается роман?');
+    expect(spoiler.textContent).toContain('Каторгой.');
+
+    const ld = [...container.querySelectorAll('script[type="application/ld+json"]')].map(
+      (s) => s.textContent ?? ''
+    );
+    expect(ld.some((t) => t.includes('FAQPage'))).toBe(false);
+  });
+
+  it('острову передан только факт пар, без их текстов', async () => {
+    mocks.getCachedBookOverview.mockResolvedValue(
+      overview({ editorialFaq: [{ question: 'Q?', answer: 'A.', isSpoiler: false }] })
+    );
+
+    await renderPage();
+
+    const props = mocks.extraDetailsProps.mock.calls[0][0] as {
+      hasEditorialFaq?: boolean;
+      activeVersion?: { editorialFaq?: unknown };
+    };
+    expect(props.hasEditorialFaq).toBe(true);
+    expect(props.activeVersion?.editorialFaq).toBeUndefined();
+  });
+});
+
 // F08-3b: ссылка «Мир книги» на странице книги - по версии языка страницы (`pickWorldPageVersion`):
 // мир другой версии языка ссылку не ставит (`product.md` §1 п.3).
 describe('страница книги: ссылка «Мир книги»', () => {

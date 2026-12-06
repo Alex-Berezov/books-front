@@ -19,9 +19,16 @@ const schemas = (
   }
 ).components.schemas;
 
-const FAQ_SCHEMAS = ['FaqItemDto', 'TagFaqDto', 'AuthorFaqDto'];
+const FAQ_SCHEMAS = [
+  'FaqItemDto',
+  'TagFaqDto',
+  'AuthorFaqDto',
+  'CreateBookFaqItemDto',
+  'UpdateBookFaqItemDto',
+];
 
 const EDITORS = [
+  'components/admin/books/SeoTab/FaqFields.tsx',
   'components/admin/authors/AuthorForm/AuthorForm.tsx',
   'components/admin/books/BookForm/DetailInfoSection.tsx',
   'components/admin/categories/CategoryTranslationsModal/TranslationForm.tsx',

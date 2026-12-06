@@ -1,5 +1,5 @@
 import type { SupportedLang } from '@/lib/i18n/lang';
-import type { SeoMetaProposal, SeoTarget } from '@/types/api-schema';
+import type { SeoKeyword, SeoMetaProposal, SeoTarget } from '@/types/api-schema';
 
 /** Section picked for a move or an add; `entityKey` — only for `world_entity`. */
 export interface SeoPick {
@@ -37,3 +37,27 @@ export interface SeoTabProps {
    */
   onUseMetaProposal?: (proposal: SeoMetaProposal) => void;
 }
+
+/** What the FAQ panel hands each item row (F09-7b): its state and the item actions. */
+export interface FaqItemActions {
+  busy: boolean;
+  /** «Write FAQ» is on the way and its save step is ahead: it replaces the model drafts. */
+  runReplacesDrafts: boolean;
+  onMove: (index: number, by: -1 | 1) => void;
+  onMarkRead: (id: string) => void;
+  onDelete: (id: string) => void;
+  /** `initialKeywordIds` — the choice the edit started from: unchanged, it is not sent. */
+  onSave: (id: string, value: FaqDraft, initialKeywordIds: string[], done: () => void) => void;
+}
+
+/** The add form and the edit of an item. */
+export interface FaqDraft {
+  question: string;
+  answer: string;
+  isSpoiler: boolean;
+  /** Ids of the `main_faq` keywords the item covers; an empty choice is allowed. */
+  keywordIds: string[];
+}
+
+/** A keyword of the `main_faq` section an item may cover: its id and phrase. */
+export type FaqKeyword = Pick<SeoKeyword, 'id' | 'phrase'>;

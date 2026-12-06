@@ -202,7 +202,7 @@ describe('страница пересказа: содержимое', () => {
     expect(article?.url).toBe(buildLangUrl('en', '/book/hamlet/summary'));
     expect(article?.dateModified).toBe(UPDATED_AT);
     expect(scripts.some((ld) => ld['@type'] === 'BreadcrumbList')).toBe(true);
-    // FAQ стоит блоком, но его разметка FAQPage живёт на странице книги - здесь её нет.
+    // FAQ стоит блоком без разметки FAQPage: её нет ни здесь, ни на странице книги (U5).
     expect(scripts.some((ld) => ld['@type'] === 'FAQPage')).toBe(false);
     expect(container.textContent).toContain('Who dies?');
   });

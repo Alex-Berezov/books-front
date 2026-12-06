@@ -241,7 +241,7 @@ export default async function BookSummaryPage({ params }: Props) {
         </Suspense>
 
         {version.faq && version.faq.length > 0 && (
-          // Разметка FAQPage уже стоит на странице книги с теми же вопросами: второй раз её не ставим.
+          // Разметки FAQPage у блоков вопросов книги нет (U5, решение арбитра `F09 | F09-7b`).
           <FaqBlock items={version.faq} title={dict.book.faqTitle} showJsonLd={false} />
         )}
       </div>

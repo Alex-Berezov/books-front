@@ -1,0 +1,72 @@
+@import '@/styles/tokens.scss';
+
+/**
+ * Section «Main — FAQ» of the SEO tab (F09-7): the items of the version, one card each.
+ */
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-sm;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-xs;
+  padding: $spacing-sm;
+  border: $border-width-base solid $color-border-light;
+  border-left: $border-width-accent solid $color-border-base;
+  border-radius: $border-radius-base;
+}
+
+/* A draft item is not on the site yet: its strip is marked. */
+.draft {
+  border-left-color: $color-warning;
+}
+
+.question {
+  font-size: $font-size-sm;
+  font-weight: $font-weight-semibold;
+  color: $color-text-primary;
+  overflow-wrap: anywhere;
+}
+
+/* The answer is plain text: line breaks kept, no HTML. */
+.answer {
+  font-size: $font-size-sm;
+  color: $color-text-primary;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-sm;
+}
+
+/* Keywords of «Main — FAQ» an item covers: checkboxes in a wrapped row. */
+.keywords {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-xs $spacing-md;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.keywordsLegend {
+  width: 100%;
+  margin-bottom: $spacing-xs;
+  padding: 0;
+}
+
+.itemKeywords {
+  font-size: $font-size-xs;
+  color: $color-text-secondary;
+  overflow-wrap: anywhere;
+}

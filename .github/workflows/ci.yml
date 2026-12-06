@@ -561,6 +561,41 @@ jobs:
           fi
           echo "книга приёмки мира на месте"
 
+          # F09-7b: пары «Вопросы о книге» сидовой книги (`books/prisma/seed-faq.ts`, релиз `v1.0.363`):
+          # на английской версии две прочитанные пары, черновой в публичном ответе нет.
+          # Без этой пробы старый образ красил бы `e2e/book-faq.spec.ts` строкой «нет вопроса»,
+          # и причину пришлось бы искать во фронте. Источник формы - `editorialFaq` в
+          # `books/src/modules/book/dto/book-overview-response.dto.ts`; правишь там - правь здесь.
+          if ! curl -fsS "http://127.0.0.1:5000/api/en/books/harry-potter/overview" -o "$RUNNER_TEMP/faq-book.json"; then
+            echo "::error::Ручка /api/en/books/harry-potter/overview не ответила 200."
+            exit 1
+          fi
+          if ! faq=$(jq -e '[.versions[] | select(.language == "en") | (.editorialFaq // [])[]] | length' "$RUNNER_TEMP/faq-book.json"); then
+            echo "::error::Ответ overview не разбирается: ожидались versions[].editorialFaq."
+            exit 1
+          fi
+          if [ "$faq" -lt 2 ]; then
+            echo "::error::У сидовой книги нет пар «Вопросы о книге» (editorialFaq: $faq)."
+            echo "Похоже, образ ghcr.io/alex-berezov/books:latest старше релиза v1.0.363 (books/prisma/seed-faq.ts)."
+            exit 1
+          fi
+          # Тексты - те же, что в `e2e/book-faq.spec.ts`: прочитанная пара есть, черновой нет.
+          if ! jq -e '[.versions[] | select(.language == "en") | (.editorialFaq // [])[] | .question] | index("Who is the main character of the book?") != null' "$RUNNER_TEMP/faq-book.json" > /dev/null; then
+            echo "::error::В editorialFaq сидовой книги нет вопроса «Who is the main character of the book?»."
+            echo "Тексты сида разошлись с e2e/book-faq.spec.ts (books/prisma/seed-faq.ts)."
+            exit 1
+          fi
+          if ! jq -e '[.versions[] | select(.language == "en") | (.editorialFaq // [])[] | select(.isSpoiler == true and .question == "Who is trying to steal the Philosopher’s Stone?" and (.answer | startswith("Professor Quirrell, who carries Voldemort with him")))] | length == 1' "$RUNNER_TEMP/faq-book.json" > /dev/null; then
+            echo "::error::В editorialFaq сидовой книги нет спойлерной пары с текстами e2e/book-faq.spec.ts."
+            echo "Тексты сида разошлись с e2e/book-faq.spec.ts (books/prisma/seed-faq.ts)."
+            exit 1
+          fi
+          if jq -e '[.versions[] | (.editorialFaq // [])[] | .question] | index("Where does Harry go to school?") != null' "$RUNNER_TEMP/faq-book.json" > /dev/null; then
+            echo "::error::Черновая пара сида попала в публичный editorialFaq: бэкенд отдаёт draft."
+            exit 1
+          fi
+          echo "пары «Вопросы о книге» на месте: $faq"
+
       # Сборка здесь потому, что lint, typecheck и тесты её не заменяют.
       # 08.08.2026 импорт `next/headers` в файл, общий для сервера и клиента,
       # прошёл все три проверки зелёными и упал только в деплое: запрет на такой

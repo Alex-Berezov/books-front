@@ -1,6 +1,8 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { FaqBlock } from '@/components/common/FaqBlock/FaqBlock';
+import { getDictionary } from '@/lib/i18n/dictionaries';
+import { SUPPORTED_LANGS } from '@/lib/i18n/lang';
 
 vi.mock('@/lib/i18n/useTranslation', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -52,5 +54,50 @@ describe('FaqBlock: answerNode', () => {
     const { container } = render(<FaqBlock items={[{ question: 'Q?', answer: 'plain answer' }]} />);
     expect(container.textContent).toContain('plain answer');
     expect(container.querySelector('[data-node]')).toBeNull();
+  });
+});
+
+// F09-7b (решение арбитра `F09 | F09-7b` круг 1, В1): пара со спойлером свёрнута целиком - в заголовке
+// только пометка, вопрос и ответ внутри; обычная пара - как прежде, вопрос в заголовке.
+describe('FaqBlock: isSpoiler', () => {
+  it('спойлер прячет вопрос под пометку, обычная пара не меняется', () => {
+    const { container } = render(
+      <FaqBlock
+        showJsonLd={false}
+        items={[
+          { question: 'Plain?', answer: 'Plain answer.' },
+          { question: 'Ending?', answer: 'Spoiled.', isSpoiler: true },
+        ]}
+      />
+    );
+
+    const [plain, spoiler] = [...container.querySelectorAll('details')];
+    expect(plain.querySelector('summary')?.textContent).toBe('Plain?');
+    expect(spoiler.querySelector('summary')?.textContent).toBe(
+      'common.faqSpoiler — common.faqSpoilerShow'
+    );
+    expect(spoiler.open).toBe(false);
+    expect(spoiler.textContent).toContain('Ending?');
+    expect(spoiler.textContent).toContain('Spoiled.');
+  });
+});
+
+// F09-7b: подписи блока «Вопросы о книге» есть на всех пяти языках и переведены, а не скопированы с en.
+describe('FaqBlock: подписи «Вопросов о книге» на пяти языках', () => {
+  it.each(SUPPORTED_LANGS.filter((lang) => lang !== 'en'))('%s', (lang) => {
+    const en = getDictionary('en');
+    const dict = getDictionary(lang);
+    for (const [value, base] of [
+      [dict.book.editorialFaqTitle, en.book.editorialFaqTitle],
+      [dict.common.faqSpoilerShow, en.common.faqSpoilerShow],
+    ]) {
+      expect(value.trim()).not.toBe('');
+      expect(value).not.toBe(base);
+    }
+  });
+
+  // «Spoiler» в es/fr/pt законно совпадает с en - проверяется только, что пометка не пуста.
+  it.each(SUPPORTED_LANGS)('%s: the spoiler mark is not empty', (lang) => {
+    expect(getDictionary(lang).common.faqSpoiler.trim()).not.toBe('');
   });
 });

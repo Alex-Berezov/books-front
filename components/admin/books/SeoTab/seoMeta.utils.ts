@@ -6,7 +6,6 @@ import {
   STEP_FAILURES,
 } from '@/components/admin/books/ContentDraft/contentDraft.utils';
 import { formatMoney } from '@/components/admin/llm-settings/LlmSettings/llmSettings.utils';
-import { operationPauseText } from '@/components/admin/translation-run/translationRun.utils';
 import type {
   SeoMetaProposal,
   SeoMetaWrite,
@@ -15,6 +14,7 @@ import type {
   SeoMetaWriteStepName,
 } from '@/types/api-schema';
 import { SEO_TARGET_LABELS } from './seoCore.utils';
+import { buildingRunText, pendingStepText } from './stepRun.utils';
 
 /**
  * Texts of the «Generate meta from core» run (F09-6, `tech.md` §7): the estimate before the start,
@@ -99,11 +99,7 @@ const failedNoteText = (note: string | null): string =>
  */
 export const seoMetaStepText = (step: SeoMetaWriteStep, paused = false): string => {
   const label = SEO_META_STEP_LABELS[step.name] ?? step.name;
-  if (step.status === 'pending') {
-    return paused
-      ? `${label}: waiting — the run is paused, Continue resumes it`
-      : `${label}: waiting`;
-  }
+  if (step.status === 'pending') return pendingStepText(label, paused);
   if (step.status === 'skipped') {
     return `${label}: skipped — ${skippedNoteText(step.note)}`;
   }
@@ -122,14 +118,7 @@ export const seoMetaResultText = (run: SeoMetaWrite): string => {
   if (run.status === 'failed') {
     return `The meta run failed: ${failureReason(run.failedReason, SEO_META_FAILURES)}. Spent ${formatMoney(run.costUsd)}.`;
   }
-  const index = run.steps.findIndex((s) => s.status === 'pending');
-  const paused =
-    run.operation.status === 'paused'
-      ? ` — paused: ${operationPauseText(run.operation.pauseReason)}`
-      : '';
-  if (index === -1) return `Generating: finishing${paused}.`;
-  const step = run.steps[index];
-  return `Generating: step ${index + 1} of ${run.steps.length} — ${SEO_META_STEP_LABELS[step.name] ?? step.name}${paused}.`;
+  return buildingRunText(run, 'Generating', SEO_META_STEP_LABELS);
 };
 
 /** Why a field of the proposal is empty: its step skipped (empty section), failed or not done. */

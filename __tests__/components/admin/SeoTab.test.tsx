@@ -63,6 +63,25 @@ const api = vi.hoisted(() => ({
   worldRefetch: vi.fn<() => void>(),
 }));
 
+// Раздел «Main — FAQ» (F09-7) — своя спека на настоящих хуках (`faqPanel.test.tsx`); здесь — только
+// его место на вкладке и признак админа, который ему передан.
+vi.mock('@/components/admin/books/SeoTab/FaqPanel', () => ({
+  FaqPanel: ({
+    isAdmin,
+    keywords,
+  }: {
+    isAdmin: boolean;
+    keywords: readonly { id: string }[] | null;
+  }) => (
+    <div
+      data-testid="seo-faq-mock"
+      data-keywords={keywords === null ? 'not loaded' : keywords.map((k) => k.id).join(',')}
+    >
+      {isAdmin ? 'admin' : 'editor'}
+    </div>
+  ),
+}));
+
 vi.mock('@/api/hooks/useBookWorld', () => ({
   useBookWorld: () => ({
     data: api.worldError ? undefined : { entities: api.worldEntities },
@@ -209,6 +228,52 @@ describe('SeoTab', () => {
     render(<SeoTab versionId="v1" isEditor isAdmin lang="en" />, { wrapper: withClient });
     expect(screen.getByText('Build SEO core')).toBeTruthy();
     expect(api.runReads).toHaveBeenLastCalledWith('v1', true);
+  });
+
+  // F09-7: раздел FAQ виден редактору; ход «Write FAQ» внутри него — только админу.
+  it('places the FAQ section for every editor and tells it whether the user is an admin', () => {
+    const { unmount } = render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
+    expect(screen.getByTestId('seo-faq-mock').textContent).toBe('editor');
+    unmount();
+    render(<SeoTab versionId="v1" isEditor isAdmin lang="en" />, { wrapper: withClient });
+    expect(screen.getByTestId('seo-faq-mock').textContent).toBe('admin');
+  });
+
+  // Решение `F09 | F09-7b` В3: ключи для выбора у пары — раздел main_faq уже загруженного ядра.
+  it('gives the FAQ section the main_faq keywords of the loaded core', () => {
+    api.core = makeCore({
+      sections: [
+        { target: 'main_faq', keywords: [{ ...kw('k7', 'who is stolz'), target: 'main_faq' }] },
+        { target: 'summary', keywords: [kw('k1', 'war and peace summary')] },
+      ],
+    });
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
+    expect(screen.getByTestId('seo-faq-mock').getAttribute('data-keywords')).toBe('k7');
+  });
+
+  // Ревью F09-7b круг 1: отказ ядра не прячет FAQ — пары от ядра не зависят; ключей нет, и панель
+  // знает, что это «ядро не загружено», а не «раздел пуст» (круг 2).
+  it('keeps the FAQ section when the core fails to load, telling it the core is not there', () => {
+    api.core = undefined;
+    api.coreError = new Error('Network down');
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
+    expect(screen.getByRole('alert').textContent).toContain('Could not load the SEO core');
+    expect(screen.getByTestId('seo-faq-mock').getAttribute('data-keywords')).toBe('not loaded');
+  });
+
+  // Ревью F09-7b круг 2: перечитывание ядра без данных — спиннер рядом с FAQ, а не вместо него.
+  it('keeps the FAQ section while a failed core is read again', () => {
+    api.core = undefined;
+    api.coreError = new Error('Network down');
+    api.coreFetching = true;
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByTestId('seo-faq-mock')).toBeTruthy();
+  });
+
+  it('an empty main_faq of a loaded core goes to the FAQ section as an empty list', () => {
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
+    expect(screen.getByTestId('seo-faq-mock').getAttribute('data-keywords')).toBe('');
   });
 
   it('says «Building» in the header while the run is built', () => {

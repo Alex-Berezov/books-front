@@ -3,6 +3,7 @@ import { BookOpen, Calendar, Globe, User, FileText } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { permanentRedirect, notFound } from 'next/navigation';
+import { FaqBlock } from '@/components/common/FaqBlock/FaqBlock';
 import { RichTextContent } from '@/components/common/RichTextContent';
 import { EditionNotes } from '@/components/public/books/EditionNotes';
 import { EditorialByline } from '@/components/public/books/EditorialByline';
@@ -181,6 +182,8 @@ export default async function BookDetailPage({ params }: Props) {
     ? (book.versions?.find((version) => version.id === versionIds.audio) ?? null)
     : null;
   const activeVersion = textVersion || audioVersion || book.versions?.[0] || null;
+  // «Вопросы о книге» (F09-7b): только прочитанные пары, их отбирает бэкенд.
+  const editorialFaq = activeVersion?.editorialFaq ?? [];
 
   /**
    * 🔴 LEGACY-006. Адрес автора берётся у сервера, а не собирается из отображаемого имени:
@@ -489,6 +492,11 @@ export default async function BookDetailPage({ params }: Props) {
           ) : null}
         </div>
 
+        {/* «Вопросы о книге» (F09-7b): под описанием; пусто - блока нет. */}
+        {editorialFaq.length > 0 ? (
+          <FaqBlock items={editorialFaq} title={dict.book.editorialFaqTitle} showJsonLd={false} />
+        ) : null}
+
         {activeVersion && (
           <EditionNotes
             lang={supportedLang}
@@ -500,7 +508,9 @@ export default async function BookDetailPage({ params }: Props) {
 
         {activeVersion && (
           <BookExtraDetails
-            activeVersion={activeVersion}
+            // Тексты пар уже в блоке под описанием: острову нужен только факт их наличия.
+            activeVersion={{ ...activeVersion, editorialFaq: undefined }}
+            hasEditorialFaq={editorialFaq.length > 0}
             analysisLinks={analysisLinks}
             characterPages={characterPages}
             characterMore={worldStrings.worldCardMore}

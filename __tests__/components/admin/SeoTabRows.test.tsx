@@ -69,6 +69,9 @@ vi.mock('@/api/hooks/useSeoCore', () => ({
   useDownloadSeoCoreCsv: () => mutation,
 }));
 
+// Раздел «Main — FAQ» (F09-7) к строкам ядра не относится: своя спека `faqPanel.test.tsx`.
+vi.mock('@/components/admin/books/SeoTab/FaqPanel', () => ({ FaqPanel: () => null }));
+
 vi.mock('@/api/hooks/useBookWorld', () => ({
   useBookWorld: () => ({ data: { entities: [] }, isLoading: false, error: null, refetch: vi.fn() }),
 }));
