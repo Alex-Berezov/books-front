@@ -23,6 +23,8 @@ export interface Chapter {
   /** Chapter content (markdown) */
   content?: string;
   createdAt: ISODate;
+  /** Sent back as `expectedUpdatedAt` on save (LEGACY-501) */
+  updatedAt: ISODate;
 }
 
 /**
@@ -41,6 +43,8 @@ export interface ChapterDetail {
   /** Chapter content (markdown) */
   content?: string;
   createdAt: ISODate;
+  /** Sent back as `expectedUpdatedAt` on save (LEGACY-501) */
+  updatedAt: ISODate;
 }
 
 /**
@@ -65,4 +69,6 @@ export interface UpdateChapterRequest {
   title?: string;
   /** Chapter content (markdown) */
   content?: string;
+  /** `updatedAt` of the opened chapter; changed since - 409 `RECORD_CHANGED` */
+  expectedUpdatedAt?: ISODate;
 }

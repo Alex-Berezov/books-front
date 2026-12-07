@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getChapters } from '@/api/endpoints/admin/chapters';
+import { getChapters, updateChapter } from '@/api/endpoints/admin/chapters';
+import { ApiError } from '@/types/api';
 import { MSW_PROXY_SESSION_TOKEN } from '../../../msw/handlers';
 import { server } from '../../../msw/server';
 
@@ -45,5 +46,26 @@ describe('admin chapters endpoints', () => {
     // Токен ставит серверный прокси из сессии, браузер его не шлёт (`LEGACY-465`): заглушка
     // прокси отказывает без её заголовка и на токене из браузера.
     expect(seenAuth).toBe(`Bearer ${MSW_PROXY_SESSION_TOKEN}`);
+  });
+
+  // LEGACY-501: the check lives in the body, the refusal code in the root of the real 409 body.
+  it('sends expectedUpdatedAt in the PATCH body and keeps the code of a 409', async () => {
+    const bodies: unknown[] = [];
+    server.use(
+      http.patch(`${API_BASE}/chapters/c1`, async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json(
+          { statusCode: 409, error: 'Conflict', code: 'RECORD_CHANGED', message: 'changed' },
+          { status: 409 }
+        );
+      })
+    );
+    const data = { title: 'T', expectedUpdatedAt: '2026-12-08T10:00:00.000Z' };
+
+    const failure = await updateChapter('c1', data).catch((e: unknown) => e);
+
+    expect(bodies).toEqual([data]);
+    expect(failure).toBeInstanceOf(ApiError);
+    expect((failure as ApiError).data?.code).toBe('RECORD_CHANGED');
   });
 });

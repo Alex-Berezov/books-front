@@ -87,6 +87,7 @@ export const ReadContentTab: FC<ReadContentTabProps> = (props) => {
           />
           <ReadContentList
             chapters={chapters}
+            isEditLoading={isRefreshing}
             onEditChapter={handleEditChapter}
             onDeleteChapter={handleDeleteChapter}
           />

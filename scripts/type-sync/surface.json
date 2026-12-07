@@ -5556,6 +5556,7 @@
       "items[].id",
       "items[].number",
       "items[].title",
+      "items[].updatedAt",
       "pagination",
       "pagination.limit",
       "pagination.page",
@@ -8561,6 +8562,7 @@
       "items[].id",
       "items[].number",
       "items[].title",
+      "items[].updatedAt",
       "pagination",
       "pagination.limit",
       "pagination.page",
@@ -9659,7 +9661,8 @@
       "createdAt",
       "id",
       "number",
-      "title"
+      "title",
+      "updatedAt"
     ]
   },
   {
@@ -17545,7 +17548,8 @@
       "createdAt",
       "id",
       "number",
-      "title"
+      "title",
+      "updatedAt"
     ]
   },
   {

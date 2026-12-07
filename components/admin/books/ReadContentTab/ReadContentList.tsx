@@ -5,12 +5,14 @@ import styles from './ReadContentTab.module.scss';
 
 interface ReadContentListProps {
   chapters: Chapter[];
-  onEditChapter: (id: string) => void;
+  /** The list is being reloaded. `loading`, not `disabled`: the clicked button keeps focus (LEGACY-041) */
+  isEditLoading: boolean;
+  onEditChapter: (id: string) => Promise<void>;
   onDeleteChapter: (id: string) => void;
 }
 
 export const ReadContentList: FC<ReadContentListProps> = (props) => {
-  const { chapters, onEditChapter, onDeleteChapter } = props;
+  const { chapters, isEditLoading, onEditChapter, onDeleteChapter } = props;
 
   return (
     <div className={styles.chaptersList}>
@@ -28,7 +30,12 @@ export const ReadContentList: FC<ReadContentListProps> = (props) => {
             </div>
 
             <div className={styles.chapterActions}>
-              <Button variant="ghost" size="sm" onClick={() => onEditChapter(chapter.id)}>
+              <Button
+                variant="ghost"
+                size="sm"
+                loading={isEditLoading}
+                onClick={() => void onEditChapter(chapter.id)}
+              >
                 ✏️ Edit
               </Button>
               <Button variant="ghost" size="sm" onClick={() => onDeleteChapter(chapter.id)}>

@@ -18,7 +18,7 @@ vi.mock('@/api/hooks', () => {
     data,
     error: null,
     isLoading: false,
-    refetch: vi.fn(),
+    refetch: async () => ({ status: 'success', dataUpdatedAt: Date.now(), data }),
   });
   const mutation = (mutateAsync = vi.fn()) => ({ mutateAsync, isPending: false });
   return {
@@ -35,8 +35,8 @@ vi.mock('@/api/hooks', () => {
 
 interface TabView {
   isOpen: boolean;
-  add: () => void;
-  edit: () => void;
+  add: () => unknown;
+  edit: () => unknown;
   save: () => Promise<void>;
 }
 
@@ -99,7 +99,9 @@ describe.each([
       mutation().mockResolvedValue({});
       const { result } = renderHook(useTab);
 
-      act(() => open(result.current));
+      await act(async () => {
+        await open(result.current);
+      });
       expect(result.current.isOpen).toBe(true);
       await act(() => result.current.save());
 
@@ -113,7 +115,9 @@ describe.each([
       consoleError.mockImplementation(() => undefined);
       const { result } = renderHook(useTab);
 
-      act(() => open(result.current));
+      await act(async () => {
+        await open(result.current);
+      });
       await act(() => result.current.save());
 
       expect(result.current.isOpen).toBe(true);
