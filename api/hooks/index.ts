@@ -503,6 +503,7 @@ export {
 export {
   invalidateSeoCore,
   seoCoreQueryKeys,
+  seoCoreRunRefetchInterval,
   seoRunRefetchInterval,
   useAddSeoKeyword,
   useBulkUpdateSeoKeywords,

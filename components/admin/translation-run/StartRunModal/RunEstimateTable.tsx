@@ -10,13 +10,16 @@ export interface RunEstimateTableProps {
   estimate: TranslationRunEstimate;
 }
 
-/** Разделы, которые итог включает сверх перевода: Summary, Analysis и World со своими суммами. */
+/** Что итог включает сверх перевода: Summary, Analysis, World и SEO core со своими суммами. */
 const includedText = (estimate: TranslationRunEstimate): string => {
   const parts = [
     ...(estimate.summaryUsd !== null ? [`Summary ${formatMoney(estimate.summaryUsd)}`] : []),
     ...(estimate.analysisUsd !== null ? [`Analysis ${formatMoney(estimate.analysisUsd)}`] : []),
     // `?? null`: ответ прежнего бэкенда поля `worldUsd` не несёт вовсе (окно выката, F08-9b).
     ...((estimate.worldUsd ?? null) !== null ? [`World ${formatMoney(estimate.worldUsd)}`] : []),
+    ...((estimate.seoCoreUsd ?? null) !== null
+      ? [`SEO core ${formatMoney(estimate.seoCoreUsd)}`]
+      : []),
   ];
   if (parts.length === 0) return '';
   const last = parts[parts.length - 1];
@@ -26,7 +29,7 @@ const includedText = (estimate: TranslationRunEstimate): string => {
 /**
  * Оценка окна запуска (F05-7, `product.md` §2.2; F06-5b, §5; F07-3b): досье и глоссарии своими
  * лимитами, перевод по языкам, Summary, Analysis и World по языкам отдельными строками и итог —
- * перевод плюс разделы (F08-9b).
+ * перевод плюс разделы (F08-9b) и автосборка SEO-ядра перед ними (F09-8).
  */
 export const RunEstimateTable: FC<RunEstimateTableProps> = ({ estimate }) => (
   <table className={styles.estimate}>
@@ -51,7 +54,7 @@ export const RunEstimateTable: FC<RunEstimateTableProps> = ({ estimate }) => (
       {estimate.languages.map((l) => (
         <tr key={l.language}>
           <td>Translation {l.language.toUpperCase()}</td>
-          {/* `totalUsd` языка включает Summary и Analysis: перевод — сумма этапов. */}
+          {/* `totalUsd` языка включает разделы и SEO core: перевод — сумма этапов. */}
           <td>
             {formatMoney(
               addMoney(l.splitUsd, l.translateUsd, l.checkUsd, l.finalCheckUsd, l.metadataUsd)
@@ -80,6 +83,14 @@ export const RunEstimateTable: FC<RunEstimateTableProps> = ({ estimate }) => (
           <tr key={`world-${l.language}`}>
             <td>World {l.language.toUpperCase()} (own limit)</td>
             <td>{formatMoney(l.worldUsd)}</td>
+          </tr>
+        ) : null
+      )}
+      {estimate.languages.map((l) =>
+        (l.seoCoreUsd ?? null) !== null ? (
+          <tr key={`seo-core-${l.language}`}>
+            <td>SEO core {l.language.toUpperCase()} (DataForSEO included; own LLM limit)</td>
+            <td>{formatMoney(l.seoCoreUsd)}</td>
           </tr>
         ) : null
       )}

@@ -1,6 +1,9 @@
 import {
   DRAFT_FAILURES,
   failureReason,
+  refusalCode,
+  refusalText,
+  refusalTextOfCode,
   STEP_FAILURES,
 } from '@/components/admin/books/ContentDraft/contentDraft.utils';
 import { formatMoney } from '@/components/admin/llm-settings/LlmSettings/llmSettings.utils';
@@ -11,6 +14,7 @@ import type {
   SeoCoreWriteEstimate,
   SeoCoreWriteStep,
   SeoCoreWriteStepName,
+  SeoProviders,
 } from '@/types/api-schema';
 
 /**
@@ -49,11 +53,43 @@ const SEO_BUILD_FAILURES: Readonly<Record<string, string>> = {
   ...STEP_FAILURES,
 };
 
+/** Start refusals of the build over the shared ones (`REFUSALS` of the content drafts). */
+const SEO_BUILD_REFUSALS: Readonly<Record<string, string>> = {
+  LLM_STAGE_DISABLED: 'A stage of the SEO core is switched off on the LLM settings screen.',
+  LLM_TASK_PAIR_BUSY: 'Another task of this version keeps the queue busy: start the build later.',
+};
+
+/**
+ * A refused start of the build before the sections of a translation (`F09-8`): the autostart stores
+ * the start refusal as `failedReason`, the same codes the Start button answers with.
+ */
+const startRefusalText = (
+  run: Pick<SeoCoreWrite, 'failedReason' | 'steps'>
+): string | undefined => {
+  const reason = run.failedReason;
+  if (reason === null) return undefined;
+  // A start that kept failing without a code of its own: no step was made.
+  if (reason === 'STEP_ERROR' || reason.startsWith('HTTP_')) {
+    return run.steps.every((s) => s.status === 'pending')
+      ? 'An error stopped it before the first step (see the server log).'
+      : undefined;
+  }
+  if (SEO_BUILD_FAILURES[reason]) return undefined;
+  return SEO_BUILD_REFUSALS[reason] ?? refusalTextOfCode(reason);
+};
+
+/** A refusal of the Start button: the own table first, then the shared one. */
+export const seoBuildRefusalText = (error: unknown): string =>
+  SEO_BUILD_REFUSALS[refusalCode(error) ?? ''] ?? refusalText(error);
+
 /**
  * DataForSEO ceiling of one build (U6): a hand copy of `SEO_PROVIDER_CEILING_USD` in
  * `books/src/modules/seo-core/providers/dataforseo.client.ts` — the server does not send it.
  */
 const SEO_PROVIDER_CEILING_TEXT = '$0.30';
+
+/** A hand copy of `SEO_VOLUME_RECHECK_MS` in `books/src/modules/seo-core/seo-core.limits.ts`. */
+const SEO_VOLUME_RECENT_TEXT = 'measured less than 90 days ago';
 
 /**
  * Notes of a step (`F09-4`), hand copies of the backend codes (`seo-core-write.constants.ts`,
@@ -65,6 +101,7 @@ const SEO_STEP_NOTES: Readonly<Record<string, string>> = {
   suggestions_ceiling: `DataForSEO suggestions skipped: the ${SEO_PROVIDER_CEILING_TEXT} ceiling is kept for the volume`,
   volume_partial: `the rest did not fit the ${SEO_PROVIDER_CEILING_TEXT} ceiling and keeps its previous volume or the estimate of the model`,
   volume_none_fit: `no query fit the ${SEO_PROVIDER_CEILING_TEXT} ceiling, nothing was asked; the queries keep their previous volume or the estimate of the model`,
+  volume_recent: `DataForSEO was not asked: ${SEO_VOLUME_RECENT_TEXT}; the queries keep their previous volume or the estimate of the model`,
   volume_region_failed: 'DataForSEO has no data for',
   volume_provider_failed:
     'DataForSEO refused the rest (see the server log); the measured part is kept',
@@ -104,16 +141,22 @@ const isZero = (money: string | undefined): boolean => money === undefined || Nu
 
 /**
  * Estimate in the start dialog: what the model gets and the upper cost of the LLM and of DataForSEO
- * (`F09-4`); without a DataForSEO key the model estimates the frequency group.
+ * (`F09-4`); without a DataForSEO key the model estimates the frequency group. `volumeProvider` is
+ * `providers.volume` of the core: with the key on, $0 means a measure younger than 90 days (`F09-8`).
  */
 export const seoBuildEstimateText = (
-  estimate: OlderServer<SeoCoreWriteEstimate, 'providerUsd'>
+  estimate: OlderServer<SeoCoreWriteEstimate, 'providerUsd'>,
+  volumeProvider?: SeoProviders['volume']
 ): string => {
   const { providerUsd } = estimate;
   const measured = providerUsd !== undefined && !isZero(providerUsd);
+  const free =
+    volumeProvider === 'dataforseo'
+      ? `$0 — ${SEO_VOLUME_RECENT_TEXT}`
+      : '$0 — no key, the model estimates the frequency group';
   const provider = measured
     ? `DataForSEO: up to ${formatMoney(providerUsd)}, never above ${SEO_PROVIDER_CEILING_TEXT}`
-    : 'DataForSEO: $0 — no key, the model estimates the frequency group';
+    : `DataForSEO: ${free}`;
   return (
     `Up to ${estimate.queries} queries in ${estimate.batches} classification ${
       estimate.batches === 1 ? 'call' : 'calls'
@@ -179,6 +222,8 @@ export const seoBuildResultText = (run: OlderServer<SeoCoreWrite, 'providerCostU
       : `Built: ${written} queries written or placed again, spent ${spentText(run)}.`;
   }
   if (run.status === 'failed') {
+    const refusal = startRefusalText(run);
+    if (refusal) return `The build did not start. ${refusal}`;
     return `The build failed: ${failureReason(run.failedReason, SEO_BUILD_FAILURES)}. Spent ${spentText(run)}.`;
   }
   return seoBuildProgressText(run);

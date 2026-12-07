@@ -4,6 +4,7 @@ import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-li
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   seoCoreQueryKeys,
+  seoCoreRunRefetchInterval,
   seoRunRefetchInterval,
   useSeoCoreWrite,
   useSeoCoreWriteActions,
@@ -12,6 +13,7 @@ import { refusalText } from '@/components/admin/books/ContentDraft/contentDraft.
 import {
   seoBuildEstimateText,
   seoBuildProgressText,
+  seoBuildRefusalText,
   seoBuildResultText,
   seoBuildStepText,
 } from '@/components/admin/books/SeoTab/seoBuild.utils';
@@ -132,6 +134,84 @@ describe('seoBuild texts', () => {
     });
     expect(text).toContain('Up to 350 queries in 4 classification calls');
     expect(text).toContain('DataForSEO: $0');
+  });
+
+  // F09-8 (решение `F09 | F09-8` Q4): ключ есть, а замер свежий — $0 не подписывается «no key».
+  it('a recent measure: $0 is not «no key», the step note says why DataForSEO was not asked', () => {
+    const estimate = {
+      queries: 350,
+      batches: 4,
+      stageUsd: '0.04000000',
+      providerUsd: '0.00000000',
+      suggestedLimitUsd: '0.06000000',
+    };
+    expect(seoBuildEstimateText(estimate, 'dataforseo')).toContain(
+      'DataForSEO: $0 — measured less than 90 days ago'
+    );
+    expect(seoBuildEstimateText(estimate, 'estimate')).toContain('DataForSEO: $0 — no key');
+    expect(
+      seoBuildStepText({ name: 'volume', status: 'done', count: 0, note: 'volume_recent' })
+    ).toBe(
+      'Frequency: 0 queries measured by DataForSEO — DataForSEO was not asked: measured less than 90 days ago; the queries keep their previous volume or the estimate of the model'
+    );
+  });
+
+  // F09-8 (решение `F09 | F09-8` Q2): отказ старта автосборки виден только здесь — словами, не кодом.
+  it.each([
+    ['LLM_CEILING_REACHED', 'The spending ceiling is reached: raise it in LLM settings.'],
+    ['LLM_MODELS_UNAVAILABLE', 'The OpenRouter model list is unavailable. Try later.'],
+    [
+      'LLM_TASK_PAIR_BUSY',
+      'Another task of this version keeps the queue busy: start the build later.',
+    ],
+    ['STEP_ERROR', 'An error stopped it before the first step (see the server log).'],
+    ['HTTP_503', 'An error stopped it before the first step (see the server log).'],
+    ['LLM_STAGE_DISABLED', 'A stage of the SEO core is switched off on the LLM settings screen.'],
+    ['LLM_NO_PRICE', 'A model has no fixed price and its stage has no price cap (LLM settings).'],
+  ])('a refused autostart of the build reads in words: %s', (failedReason, text) => {
+    const steps = run().steps.map((s) => ({ ...s, status: 'pending' as const, count: null }));
+    expect(seoBuildResultText(run({ status: 'failed', failedReason, steps }))).toBe(
+      `The build did not start. ${text}`
+    );
+  });
+
+  it('a run that stopped after a step keeps its failure and its cost; an own failure is not a refusal', () => {
+    const failed = (failedReason: string | null) =>
+      seoBuildResultText(run({ status: 'failed', failedReason }));
+    const steps = run().steps.map((s, i) => (i === 0 ? { ...s, status: 'done' as const } : s));
+    expect(
+      seoBuildResultText(run({ status: 'failed', failedReason: 'STEP_ERROR', steps }))
+    ).toContain('The build failed: a step failed. Spent');
+    expect(failed('SEO_WRITE_INVALID_RESPONSE')).toContain('The build failed: the model answered');
+    expect(failed(null)).toContain('The build failed');
+  });
+
+  it('a refusal without an own text goes to the shared table', () => {
+    const error = new ApiError({
+      message: 'Conflict',
+      statusCode: 409,
+      data: { code: 'LLM_CEILING_REACHED' },
+    });
+    expect(seoBuildRefusalText(error)).toBe(refusalText(error));
+    expect(seoBuildRefusalText(new Error('x'))).toBe(refusalText(new Error('x')));
+  });
+
+  it('the Start button names the switched off stage of the SEO core, not of the translation', () => {
+    const error = new ApiError({
+      message: 'Conflict',
+      statusCode: 409,
+      data: { code: 'LLM_STAGE_DISABLED' },
+    });
+    expect(seoBuildRefusalText(error)).toBe(
+      'A stage of the SEO core is switched off on the LLM settings screen.'
+    );
+  });
+
+  it('«no run» is asked again every 30 s: the autostart makes the build by itself', () => {
+    expect(seoCoreRunRefetchInterval({ draft: null })).toBe(30_000);
+    expect(seoCoreRunRefetchInterval({ draft: null }, true)).toBe(false);
+    expect(seoCoreRunRefetchInterval({ draft: run() })).toBe(4_000);
+    expect(seoCoreRunRefetchInterval({ draft: run({ status: 'ready' }) })).toBe(false);
   });
 
   // F09-4: с ключом DataForSEO оценка называет его долю и потолок, итог — обе траты, шаг — пометку.
@@ -300,7 +380,25 @@ describe('SeoCoreBuildPanel', () => {
     client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   });
 
-  it('a run that becomes ready re-reads the core; the first render does not', async () => {
+  it('the hook asks again for a run that is not there yet (F09-8)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      endpoints.read.mockReset().mockResolvedValue({ draft: null });
+      const { unmount } = renderHook(() => useSeoCoreWrite('v1', true), { wrapper });
+      await waitFor(() => expect(endpoints.read).toHaveBeenCalledTimes(1));
+      await act(() => vi.advanceTimersByTimeAsync(31_000));
+      expect(endpoints.read).toHaveBeenCalledTimes(2);
+      unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // F09-8: автосборка могла закончиться между чтениями — ход появился сразу готовым.
+  it.each([
+    ['building', run()],
+    ['no run', null],
+  ])('%s, then ready: the core is re-read; the first render does not', async (_, first) => {
     const invalidate = vi.spyOn(client, 'invalidateQueries');
     const { rerender } = render(
       <SeoCoreBuildPanel
@@ -308,7 +406,7 @@ describe('SeoCoreBuildPanel', () => {
         lang="en"
         loadError={null}
         onRetry={() => undefined}
-        run={run()}
+        run={first}
       />,
       {
         wrapper,
@@ -388,6 +486,22 @@ describe('SeoCoreBuildPanel actions', () => {
     await waitFor(() =>
       expect(invalidate).toHaveBeenCalledWith({ queryKey: seoCoreQueryKeys.run('v1') })
     );
+  });
+
+  it('the dialog takes the volume provider of the core (F09-8)', async () => {
+    render(
+      <SeoCoreBuildPanel
+        versionId="v1"
+        lang="en"
+        volumeProvider="dataforseo"
+        run={null}
+        loadError={null}
+        onRetry={() => undefined}
+      />,
+      { wrapper }
+    );
+    fireEvent.click(button('Build SEO core'));
+    expect(await screen.findByText(/\$0 — measured less than 90 days ago/)).toBeTruthy();
   });
 
   // Хвост F09-3 (решение `F09 | F09-4 круг 1` R2): окно, открытое заново, не обещает цену прошлого
@@ -707,15 +821,19 @@ describe('SeoCoreBuildPanel: tails of F09-3 (decision `F09 | F09-4 круг 1` R
     expect(text).not.toContain('keeps its current keywords');
   });
 
-  it('a refusal of «Continue» goes away when the run changes', async () => {
-    endpoints.resume.mockRejectedValueOnce(refusal('DRAFT_IN_PROGRESS'));
-    const { rerender } = render(panel(paused()), { wrapper });
-    fireEvent.click(button('Continue'));
-    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeNull());
-    expect(endpoints.resume).toHaveBeenCalledTimes(1);
-    rerender(panel(run({ id: 'd2' })));
-    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
-  });
+  it.each([false, true])(
+    'a refusal of «Continue» goes away with the next run, discarded between: %s',
+    async (gone) => {
+      endpoints.resume.mockRejectedValueOnce(refusal('DRAFT_IN_PROGRESS'));
+      const { rerender } = render(panel(paused()), { wrapper });
+      fireEvent.click(button('Continue'));
+      await waitFor(() => expect(screen.queryByRole('alert')).not.toBeNull());
+      expect(endpoints.resume).toHaveBeenCalledTimes(1);
+      if (gone) rerender(panel(null));
+      rerender(panel(run({ id: 'd2' })));
+      await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    }
+  );
 
   it('a refusal of the discard goes away when the run changes', async () => {
     endpoints.discard.mockRejectedValueOnce(refusal('DRAFT_IN_PROGRESS'));
@@ -744,6 +862,9 @@ describe('SeoCoreBuildPanel: tails of F09-3 (decision `F09 | F09-4 круг 1` R
     fireEvent.click(button('Cancel'));
     await failStart();
     expect(endpoints.start).toHaveBeenCalledTimes(2);
+    // Ход, который появился вместе с отказом (его завёл автозапуск, F09-8), отказ не снимает.
+    rerender(panel(run()));
+    expect(screen.queryByRole('alert')).not.toBeNull();
     rerender(panel(run({ status: 'ready' })));
     rerender(panel(run({ id: 'd2', status: 'failed' })));
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());

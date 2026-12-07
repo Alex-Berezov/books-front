@@ -178,7 +178,8 @@ export const volumeSourceLabel = (core: Pick<SeoCore, 'volumeSource'>): string =
 };
 
 /**
- * Sources available now (`F09-4`): what the next build measures with. A server older than the front
+ * Sources available now (`F09-4`): the next build may skip DataForSEO if the volume
+ * was measured recently (`F09-8`). A server older than the front
  * does not send `providers` (L-011): the label says so instead of crashing the tab.
  */
 export const providersLabel = (core: Pick<SeoCore, 'providers'>): string => {

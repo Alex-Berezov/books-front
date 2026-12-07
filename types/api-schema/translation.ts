@@ -159,7 +159,9 @@ export interface TranslationRunLanguageEstimate {
   analysisUsd: LlmMoney | null;
   /** Write World (F08-9b): верхняя оценка автозапуска мира по главам исходника; `null` — без `writeWorld`. */
   worldUsd: LlmMoney | null;
-  /** Перевод языка плюс `summaryUsd`, `analysisUsd` и `worldUsd`. */
+  /** Автосборка SEO-ядра (F09-8), LLM и DataForSEO вместе; `null` — без разделов или этап выключен. */
+  seoCoreUsd: LlmMoney | null;
+  /** Перевод языка плюс `summaryUsd`, `analysisUsd`, `worldUsd` и `seoCoreUsd`. */
   totalUsd: LlmMoney;
 }
 
@@ -180,7 +182,9 @@ export interface TranslationRunEstimate {
   analysisUsd: LlmMoney | null;
   /** Write World всех языков: свои операции и лимиты, в `minLimitUsd` не входит; `null` — без `writeWorld`. */
   worldUsd: LlmMoney | null;
-  /** Перевод, досье и глоссарии плюс `summaryUsd`, `analysisUsd` и `worldUsd`. */
+  /** Автосборка SEO-ядра всех языков (F09-8): свои операции и лимиты, в `minLimitUsd` не входит. */
+  seoCoreUsd: LlmMoney | null;
+  /** Перевод, досье и глоссарии плюс `summaryUsd`, `analysisUsd`, `worldUsd` и `seoCoreUsd`. */
   totalUsd: LlmMoney;
   /** Лимит запуска не ниже этого: досье и глоссарии строятся первыми. */
   minLimitUsd: LlmMoney;

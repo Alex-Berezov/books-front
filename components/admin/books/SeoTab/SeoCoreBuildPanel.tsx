@@ -4,14 +4,20 @@ import { type FC, useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { invalidateSeoCore, useSeoCoreWriteActions, useSeoCoreWriteEstimate } from '@/api/hooks';
 import { StepRunPanel } from '@/components/admin/books/ContentDraft';
-import { refusalText } from '@/components/admin/books/ContentDraft/contentDraft.utils';
 import type { SupportedLang } from '@/lib/i18n/lang';
-import type { SeoCoreWrite } from '@/types/api-schema';
-import { seoBuildEstimateText, seoBuildResultText, seoBuildStepText } from './seoBuild.utils';
+import type { SeoCoreWrite, SeoProviders } from '@/types/api-schema';
+import {
+  seoBuildEstimateText,
+  seoBuildRefusalText,
+  seoBuildResultText,
+  seoBuildStepText,
+} from './seoBuild.utils';
 
 export interface SeoCoreBuildPanelProps {
   versionId: string;
   lang: SupportedLang;
+  /** `providers.volume` of the core: why the estimate has no DataForSEO share (F09-8). */
+  volumeProvider?: SeoProviders['volume'];
   /** The latest run of the version (`useSeoCoreWrite`); `null` — none, `undefined` — loading. */
   run: SeoCoreWrite | null | undefined;
   /** The run could not be read: the panel names it with a retry instead of a grey button. */
@@ -37,6 +43,7 @@ const discardText = (run: SeoCoreWrite): string =>
 export const SeoCoreBuildPanel: FC<SeoCoreBuildPanelProps> = ({
   versionId,
   lang,
+  volumeProvider,
   run,
   loadError,
   onRetry,
@@ -64,11 +71,11 @@ export const SeoCoreBuildPanel: FC<SeoCoreBuildPanelProps> = ({
       testId="seo-build"
       discardLabel="Discard run"
       loadErrorText="Could not load the SEO core run"
-      estimateText={seoBuildEstimateText}
+      estimateText={(estimate) => seoBuildEstimateText(estimate, volumeProvider)}
       resultText={seoBuildResultText}
       stepText={seoBuildStepText}
       discardText={discardText}
-      refusalText={refusalText}
+      refusalText={seoBuildRefusalText}
       onRunChange={onRunChange}
     />
   );

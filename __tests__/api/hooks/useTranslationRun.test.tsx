@@ -478,6 +478,8 @@ describe('Хуки запуска перевода', () => {
       expect.arrayContaining([
         JSON.stringify(['book-world', 'list', 'd-es']),
         JSON.stringify(['book-world', 'entity', 'd-es']),
+        // F09-8: автозапуск завёл сборку ядра версии.
+        JSON.stringify(['seo-core', 'run', 'd-es']),
       ])
     );
   });

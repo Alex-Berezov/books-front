@@ -12,6 +12,7 @@ import type {
   BulkSeoKeywordsRequest,
   SeoBulkResult,
   SeoCore,
+  SeoCoreWriteEstimate,
   SeoCoreWriteState,
   SeoKeyword,
   SeoMetaProposal,
@@ -56,6 +57,7 @@ const api = vi.hoisted(() => ({
   add: vi.fn<(data: AddSeoKeywordRequest) => Promise<SeoKeyword>>(),
   csv: vi.fn<() => Promise<void>>(),
   run: undefined as SeoCoreWriteState | undefined,
+  estimate: undefined as SeoCoreWriteEstimate | undefined,
   runReads: vi.fn<(versionId: string, enabled: boolean) => void>(),
   coreReads: vi.fn<(versionId: string) => void>(),
   worldError: null as Error | null,
@@ -122,7 +124,7 @@ vi.mock('@/api/hooks/useSeoCore', () => {
       return { data: enabled ? api.run : undefined };
     },
     invalidateSeoCore: vi.fn<(queryClient: unknown, versionId: string) => Promise<void>>(),
-    useSeoCoreWriteEstimate: () => ({ data: undefined, isFetching: false, isError: false }),
+    useSeoCoreWriteEstimate: () => ({ data: api.estimate, isFetching: false, isError: false }),
     useSeoCoreWriteActions: () => ({ start: action(), resume: action(), discard: action() }),
     // Ход «Generate meta from core» (F09-6): здесь — только место панели на вкладке. Моки — с
     // аргументами настоящих хуков и полями их настоящих ответов: ответ не той формы ловит tsc.
@@ -187,6 +189,7 @@ describe('SeoTab', () => {
     api.bulk.mockReset().mockResolvedValue({ updated: 2 });
     api.add.mockReset().mockResolvedValue(kw('k0', 'added'));
     api.run = { draft: null };
+    api.estimate = undefined;
     api.runReads.mockReset();
     api.csv.mockReset().mockResolvedValue(undefined);
     api.coreReads.mockReset();
@@ -422,8 +425,40 @@ describe('SeoTab', () => {
     });
     render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     expect(summaryText()).toContain(
-      'Frequency source: estimate (model). Next build: Volume: DataForSEO; GSC: on.'
+      'Frequency source: estimate (model). Sources available: Volume: DataForSEO; GSC: on.'
     );
+  });
+
+  // F09-8: причина нулевой доли DataForSEO — от `providers.volume` ядра; прежний бэкенд его не шлёт.
+  it('the build dialog names why DataForSEO is free: a recent measure, no key, an older server', () => {
+    api.run = { draft: null };
+    api.estimate = {
+      queries: 350,
+      batches: 4,
+      stageUsd: '0.04000000',
+      providerUsd: '0.00000000',
+      suggestedLimitUsd: '0.06000000',
+    };
+    const dialogOf = (core: SeoCore) => {
+      api.core = core;
+      const { unmount } = render(
+        <QueryClientProvider client={new QueryClient()}>
+          <SeoTab versionId="v1" isEditor isAdmin lang="en" />
+        </QueryClientProvider>
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Build SEO core' }));
+      const text = screen.getByRole('dialog').textContent;
+      unmount();
+      return text;
+    };
+    expect(dialogOf(makeCore({ providers: { volume: 'dataforseo', gsc: true } }))).toContain(
+      '$0 — measured less than 90 days ago'
+    );
+    expect(dialogOf(makeCore({ providers: { volume: 'estimate', gsc: false } }))).toContain(
+      '$0 — no key'
+    );
+    const { providers: _providers, ...older } = makeCore();
+    expect(dialogOf(older as SeoCore)).toContain('$0 — no key');
   });
 
   it('says «Not built» for a core without builtAt', () => {

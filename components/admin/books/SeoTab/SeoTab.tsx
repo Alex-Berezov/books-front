@@ -120,7 +120,8 @@ const SeoTabContent: FC<{
 
           <p className={styles.summary} data-testid="seo-summary">
             State: {coreStateLabel(data, run?.status === 'building')}. Frequency source:{' '}
-            {volumeSourceLabel(data)}. Next build: {providersLabel(data)}. Keywords: {data.total}
+            {volumeSourceLabel(data)}. Sources available: {providersLabel(data)}. Keywords:{' '}
+            {data.total}
             {counts.length > 0 &&
               ` (${counts.map((s) => `${seoLabel(SEO_TARGET_LABELS, s.target)}: ${s.keywords.length}`).join('; ')})`}
             .
@@ -130,6 +131,8 @@ const SeoTabContent: FC<{
             <SeoCoreBuildPanel
               versionId={versionId}
               lang={lang}
+              // Прежний бэкенд `providers` не шлёт (L-011).
+              volumeProvider={(data.providers as typeof data.providers | undefined)?.volume}
               run={run}
               loadError={build.isError ? build.error : null}
               onRetry={() => void build.refetch()}

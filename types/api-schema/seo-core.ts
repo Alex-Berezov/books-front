@@ -144,7 +144,7 @@ export interface SeoCoreWriteEstimate {
   /** Вызовов разметки (пакеты по 100). */
   batches: number;
   stageUsd: LlmMoney;
-  /** DataForSEO сверху (подсказки и частота во всех регионах), не выше потолка $0.30; без ключа — 0. */
+  /** DataForSEO сверху (подсказки и частота во всех регионах), не выше потолка $0.30; без ключа и при замере моложе 90 дней — 0. */
   providerUsd: LlmMoney;
   suggestedLimitUsd: LlmMoney;
 }
@@ -159,6 +159,7 @@ export interface SeoCoreWriteStep {
   /**
    * Пометки шага (`F09-4`), через запятую: `suggestions_ceiling` — подсказки DataForSEO пропущены
    * потолком; `volume_none_fit` — ни одна фраза не влезла в потолок, ничего не спрошено;
+   * `volume_recent` — частоту мерили меньше 90 дней назад, DataForSEO не спрошен (`F09-8`);
    * `volume_partial` — часть фраз не спрашивали (потолок $0.30 или отказ позднего куска);
    * `volume_region_failed:<страна>` — регион без данных, частота по другому; `volume_provider_failed`
    * — DataForSEO отказал на позднем куске, замеренное сохранено; `SEO_PROVIDER_FAILED:<GSC|DataForSEO>`

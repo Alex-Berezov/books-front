@@ -113,12 +113,14 @@ export const StepRunPanel = <S extends { name: string }, R extends StepRun<S>, E
   const { reset: resetDiscard } = discard;
   const { reset: resetResume } = resume;
   useEffect(() => {
-    if (!run) return;
-    const mark = `${run.id}:${run.status}:${run.operation.status}`;
+    if (run === undefined) return;
+    // «Хода нет» — тоже увиденное состояние: ход мог появиться сразу готовым (автосборка, F09-8).
+    const mark = run ? `${run.id}:${run.status}:${run.operation.status}` : 'none';
     const before = seen.current;
     seen.current = mark;
-    if (before === null || before === mark) return;
-    resetStart();
+    if (!run || before === null || before === mark) return;
+    // Ход после «хода нет» отказ старта не снимает: он мог прийти вместе с этим ходом (его завёл автозапуск).
+    if (before !== 'none') resetStart();
     resetDiscard();
     resetResume();
     changed.current?.(run);

@@ -116,6 +116,7 @@ const estimateData: TranslationRunEstimate = {
       summaryUsd: null,
       analysisUsd: null,
       worldUsd: null,
+      seoCoreUsd: null,
       totalUsd: '1.31',
     },
   ],
@@ -124,6 +125,7 @@ const estimateData: TranslationRunEstimate = {
   summaryUsd: null,
   analysisUsd: null,
   worldUsd: null,
+  seoCoreUsd: null,
   totalUsd: '1.81',
   minLimitUsd: '0.75',
   defaultLimitUsd: '20',
@@ -340,6 +342,12 @@ describe('Окно запуска перевода (F05-7)', () => {
     expect(
       screen.getByText(/its analysis starts on the Analysis tab of its version/)
     ).toBeInTheDocument();
+    // F09-8: ядро собирается первым; без разделов его нет — и строки нет.
+    const coreFirst = /the sections wait for it up to 30 minutes/;
+    expect(screen.getByText(coreFirst)).toBeInTheDocument();
+    fireEvent.click(checkboxByLabel('Write Summary'));
+    fireEvent.click(checkboxByLabel('Write Analysis'));
+    expect(screen.queryByText(coreFirst)).toBeNull();
   });
 
   it('отказ старта по языку и отказ оценки — своими подписями', () => {
@@ -481,6 +489,27 @@ describe('Окно запуска перевода (F05-7)', () => {
     expect(
       screen.getByText(/including Summary \$0\.5.*, Analysis \$0\.7 and World \$1\.1/)
     ).toBeInTheDocument();
+  });
+
+  it('оценка с SEO core (F09-8): строка языка и доля в итоге; прежний бэкенд без поля - строки нет', () => {
+    const language = { ...estimateData.languages[0], summaryUsd: '0.5', seoCoreUsd: '0.04' };
+    const data = { ...estimateData, languages: [language], summaryUsd: '0.5', seoCoreUsd: '0.04' };
+    ready({ data });
+    const { unmount } = renderModal();
+    fireEvent.click(checkboxByLabel('ES'));
+    expect(
+      screen.getByText('SEO core ES (DataForSEO included; own LLM limit)')
+    ).toBeInTheDocument();
+    expect(screen.getByText(/including Summary \$0\.5.* and SEO core \$0\.04/)).toBeInTheDocument();
+    unmount();
+
+    const { seoCoreUsd: _language, ...oldLanguage } = language;
+    const { seoCoreUsd: _total, ...old } = data;
+    ready({ data: { ...old, languages: [oldLanguage] } as unknown as TranslationRunEstimate });
+    renderModal();
+    fireEvent.click(checkboxByLabel('ES'));
+    expect(screen.getByText(/including Summary/)).toBeInTheDocument();
+    expect(screen.queryByText(/^SEO core|including.*SEO core/)).toBeNull();
   });
 
   it('оценка только с Analysis: итог «including Analysis $X» без «and» (F07-3b)', () => {

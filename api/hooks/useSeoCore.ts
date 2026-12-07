@@ -88,13 +88,23 @@ export const useSeoRunActions = (
   return { start, resume, discard };
 };
 
+/** The autostart of a translation makes the build by itself (`F09-8`): «no run» is asked again. */
+const NO_CORE_RUN_REFETCH_MS = 30_000;
+
+export const seoCoreRunRefetchInterval = (
+  state: Parameters<typeof seoRunRefetchInterval>[0],
+  failed = false
+): number | false =>
+  state?.draft === null && !failed ? NO_CORE_RUN_REFETCH_MS : seoRunRefetchInterval(state, failed);
+
 export const useSeoCoreWrite = (versionId: string, enabled: boolean) =>
   useQuery({
     queryKey: seoCoreQueryKeys.run(versionId),
     queryFn: () => getSeoCoreWrite(versionId),
     enabled,
+    staleTime: 0,
     refetchInterval: (query) =>
-      seoRunRefetchInterval(query.state.data, query.state.status === 'error'),
+      seoCoreRunRefetchInterval(query.state.data, query.state.status === 'error'),
   });
 
 /** The estimate goes only while the start dialog is open. */

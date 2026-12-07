@@ -47,6 +47,7 @@ import type {
 } from '@/types/api-schema';
 import { invalidateBookWorld } from './useBookWorld';
 import { chapterKeys } from './useChapters';
+import { seoCoreQueryKeys } from './useSeoCore';
 import { COMPARE_REFETCH_MS, LLM_DISABLED } from './useTranslationCompare';
 
 /** Языков в запуске — не больше языков сайта (валидатор `StartTranslationRunDto`). */
@@ -285,7 +286,10 @@ const invalidateRunDependents = (
   // Перевод записал главы черновиков — их мир книги встаёт на пересчёт (F08-2). Только на смене
   // состояния, не в опросе хода: каждое чтение перечитывало бы вкладку World по кругу.
   for (const l of run.languages ?? []) {
-    if (l.draftVersionId) invalidateBookWorld(queryClient, l.draftVersionId);
+    if (!l.draftVersionId) continue;
+    invalidateBookWorld(queryClient, l.draftVersionId);
+    // Автозапуск завёл сборку ядра (F09-8): вкладка «SEO» не должна показывать «хода нет» из кэша.
+    void queryClient.invalidateQueries({ queryKey: seoCoreQueryKeys.run(l.draftVersionId) });
   }
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: translationRunKeys.report(run.id) }),

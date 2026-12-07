@@ -75,6 +75,15 @@ export const RunSectionToggles: FC<RunSectionTogglesProps> = ({ value, onChange 
           not cover it.
         </span>
       </div>
+      {/* 30 minutes — a hand copy of `SEO_CORE_WAIT_MS`, books content-autostart.handler.ts. */}
+      {(value.writeSummary || value.writeAnalysis) && (
+        <div className={styles.field}>
+          <span className={styles.muted}>
+            The SEO core of a language is built first, if its stages are on: the sections wait for
+            it up to 30 minutes.
+          </span>
+        </div>
+      )}
     </>
   );
 };
