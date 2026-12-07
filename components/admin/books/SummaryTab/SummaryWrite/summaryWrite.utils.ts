@@ -37,6 +37,8 @@ const REFUSALS: Record<string, string> = {
     'The run is not ready any more: it is being written, failed or discarded.',
   SUMMARY_REGEN_IN_PROGRESS: 'This text is being regenerated: wait until it finishes.',
   SUMMARY_ITEM_NOT_PROPOSED: 'This text is no longer a proposal: reload the tab.',
+  SUMMARY_PROPOSAL_CHANGED:
+    'The proposal changed since you read it: read the new text and press Accept again.',
   SUMMARY_ITEM_UNKNOWN: 'The run has no such text: reload the tab.',
   SUMMARY_SECTIONS_UNFINISHED:
     'Not every section has a text yet: regenerate or write the missing sections first.',

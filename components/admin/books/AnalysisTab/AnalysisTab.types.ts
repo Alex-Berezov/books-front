@@ -12,6 +12,8 @@ export interface AnalysisTabProps {
   version: BookAnalysisPromptVersion;
   /** The analysis run «Write Analysis» (F07-3a) — `admin` only; others see no block and send no requests */
   isAdmin?: boolean;
+  /** Версия опубликована: «Accept» хода — только с отметкой «прочитано» (T196). */
+  published?: boolean;
   /** Admin UI language — for the «LLM settings» link of the run */
   lang?: SupportedLang;
 }

@@ -90,6 +90,7 @@ export const AnalysisTab: FC<AnalysisTabProps> = (props) => {
           versionId={versionId}
           lang={lang}
           onBlocksWritten={onBlocksWritten}
+          published={props.published}
           saving={tab.isSaving}
           core={{
             hasCore: tab.savedHasCore,

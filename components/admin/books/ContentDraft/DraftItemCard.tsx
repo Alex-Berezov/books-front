@@ -8,6 +8,7 @@ import type { LlmOperation } from '@/types/api-schema';
 import styles from './ContentDraft.module.scss';
 import { ItemRegenerate } from './ItemRegenerate';
 import { ItemResume, type ItemResumeProps } from './ItemResume';
+import { ReadConfirm, type ReadConfirmProps } from './ReadConfirm';
 
 /**
  * Действие над текстом или блоком хода: занятость и отказ — к той судьбе пункта (`shape`), на которую
@@ -65,6 +66,8 @@ export interface DraftItemCardProps {
   pending: boolean;
   /** «Accept» закрыт сверх общих причин (нет свежего содержимого). */
   acceptBlocked?: boolean;
+  /** Опубликованная версия: «Accept» — только с отметкой «прочитано» (T196); `null` — не нужна. */
+  readConfirm?: Pick<ReadConfirmProps, 'checked' | 'onChange'> | null;
   onAccept: () => void;
   onDiscard: () => void;
   /** «Regenerate»; `null` — у пункта его нет. */
@@ -96,6 +99,7 @@ export const DraftItemCard = ({
   refusalText,
   pending,
   acceptBlocked = false,
+  readConfirm = null,
   onAccept,
   onDiscard,
   regenerate,
@@ -125,7 +129,18 @@ export const DraftItemCard = ({
         <div className={styles.actions}>
           {pending && (
             <>
-              <Button variant="primary" onClick={onAccept} disabled={locked || acceptBlocked}>
+              {readConfirm && (
+                <ReadConfirm
+                  {...readConfirm}
+                  label="I have read this text: Accept puts it on the site at once"
+                  disabled={locked || acceptBlocked}
+                />
+              )}
+              <Button
+                variant="primary"
+                onClick={onAccept}
+                disabled={locked || acceptBlocked || readConfirm?.checked === false}
+              >
                 Accept
               </Button>
               <Button variant="ghost" onClick={onDiscard} disabled={locked}>

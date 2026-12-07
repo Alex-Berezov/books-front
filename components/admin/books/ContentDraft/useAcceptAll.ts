@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ContentDraftAcceptAll } from '@/types/api-schema';
+import type { AcceptAllItemsRequest, ContentDraftAcceptAll } from '@/types/api-schema';
 import {
   contentDraftKindOf,
   refusalCode,
@@ -18,6 +18,9 @@ const NOT_READY: Record<AcceptAllKind, string> = {
   analysis_write: 'ANALYSIS_WRITE_NOT_READY',
   world_write: 'WORLD_WRITE_NOT_READY',
 };
+
+/** 409 о подтверждении и отметке «прочитано» опубликованной версии: тоже обрывают проход (T196). */
+const AUTO_TEXT_STOPS = ['AUTO_TEXT_READ_REQUIRED', 'AUTO_TEXT_NOT_READ'];
 
 /** Ход, как его видит «Accept all». */
 interface AcceptAllRun<I> {
@@ -41,7 +44,9 @@ export interface AcceptAllOptions<I, R extends AcceptAllRun<I>> {
   kind: AcceptAllKind;
   versionId: string;
   run: R | null;
-  acceptAll: { mutateAsync: (id: string) => Promise<ContentDraftAcceptAll> };
+  acceptAll: {
+    mutateAsync: (vars: { id: string } & AcceptAllItemsRequest) => Promise<ContentDraftAcceptAll>;
+  };
   /** Идёт старт с этой панели: прежний итог снимается. */
   starting: boolean;
   /** Проход окончен в любом исходе: записанное до отказа тоже легло (анализ перечитывает форму). */
@@ -82,7 +87,8 @@ export const useAcceptAll = <S, I, R extends AcceptAllRun<I> = AcceptAllRun<I>>(
   const stopped =
     result && refusalCode(result.error) === notReady && status !== 'ready' ? result : null;
 
-  const accept = async () => {
+  /** `confirm` — показанные предложения с «прочитано» (опубликованная версия, T196). */
+  const accept = async (confirm: AcceptAllItemsRequest = {}) => {
     if (!run) return;
     setResult(null);
     const calledFor = versionId;
@@ -92,7 +98,7 @@ export const useAcceptAll = <S, I, R extends AcceptAllRun<I> = AcceptAllRun<I>>(
       if (versionRef.current === calledFor) setResult(next);
     };
     try {
-      const res = await acceptAll.mutateAsync(run.id);
+      const res = await acceptAll.mutateAsync({ id: run.id, ...confirm });
       // Ручка общая у всех ходов: ответ своего вида несёт `skipped` и блоки хода.
       const answer =
         contentDraftKindOf(res) === kind ? (res as unknown as { skipped: S[]; items: I[] }) : null;
@@ -108,7 +114,7 @@ export const useAcceptAll = <S, I, R extends AcceptAllRun<I> = AcceptAllRun<I>>(
         runId: run.id,
         run: pressedOn,
         error,
-        skipped: skippedOfError<S>(error, notReady),
+        skipped: skippedOfError<S>(error, notReady, ...AUTO_TEXT_STOPS),
         items: run.items,
       });
     }

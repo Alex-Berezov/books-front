@@ -1,6 +1,7 @@
 'use client';
 
 import type { FC } from 'react';
+import { READ_ALL_LABEL, ReadConfirm } from '@/components/admin/books/ContentDraft';
 import { refusalCode } from '@/components/admin/books/ContentDraft/contentDraft.utils';
 import { Button } from '@/components/admin/common/Button';
 import type { SummaryWrite } from '@/types/api-schema';
@@ -19,6 +20,8 @@ export interface SummaryWriteAcceptAllProps {
   pending: boolean;
   /** Ход не перечитывается: на экране может быть устаревшее. */
   disabled: boolean;
+  /** Опубликованная версия: отметка «прочитано» (T196); `null` — не нужна. */
+  readConfirm?: { checked: boolean; onChange: (checked: boolean) => void } | null;
   /** Отказ последнего «Accept all» этого хода; `null` — не было. */
   error: unknown;
   /** Тексты хода на момент нажатия «Accept all» — по ним называется, на чём встали. */
@@ -35,6 +38,7 @@ export const SummaryWriteAcceptAll: FC<SummaryWriteAcceptAllProps> = ({
   run,
   pending,
   disabled,
+  readConfirm = null,
   error,
   itemsAtFailure,
   onAcceptAll,
@@ -52,11 +56,18 @@ export const SummaryWriteAcceptAll: FC<SummaryWriteAcceptAllProps> = ({
   return (
     <>
       <div className={styles.actions}>
+        {readConfirm && (
+          <ReadConfirm
+            {...readConfirm}
+            label={READ_ALL_LABEL}
+            disabled={blocked.length > 0 || pending || disabled}
+          />
+        )}
         <Button
           variant="primary"
           onClick={onAcceptAll}
           loading={pending}
-          disabled={blocked.length > 0 || pending || disabled}
+          disabled={blocked.length > 0 || pending || disabled || readConfirm?.checked === false}
         >
           Accept all
         </Button>

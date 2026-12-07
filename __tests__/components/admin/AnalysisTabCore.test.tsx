@@ -65,6 +65,7 @@ vi.mock('@/api/hooks', async () => ({
     isFetching: false,
   }),
   useAnalysisWriteProposal: () => ({ data: undefined, error: null, isError: false }),
+  useShownAnalysisProposals: () => [],
   useDossierEstimate: () => ({ data: undefined, isError: false, isFetching: false }),
 }));
 

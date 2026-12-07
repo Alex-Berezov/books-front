@@ -8,7 +8,7 @@
  * того же анализа хуки не шлют.
  */
 
-import { useIsMutating, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIsMutating, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   acceptAllAnalysisItems,
   acceptAnalysisItem,
@@ -27,6 +27,7 @@ import {
   DRAFT_RUN_REFETCH_MS,
   draftRunRefetchInterval,
 } from './draftKeys';
+import { autoTextReadKeys } from './useAutoTextRead';
 import { useContentDraftActions } from './useContentDraftActions';
 import { invalidateSeoCore } from './useSeoCore';
 
@@ -69,19 +70,37 @@ export const useAnalysisWriteEstimate = (versionId: string, enabled: boolean) =>
     meta: CONTENT_DRAFT_LOCAL_CODES,
   });
 
+/** Запрос содержимого предложения — один у карточки и у «Accept all». */
+const proposalQuery = (runId: string, index: number, enabled: boolean) => ({
+  queryKey: analysisWriteKeys.proposal(runId, index),
+  queryFn: () => getAnalysisWriteProposal(runId, index),
+  enabled,
+  retry: false,
+  staleTime: 0,
+});
+
 /**
  * Содержимое предложения: ручка отвечает только на предложение готового хода, поэтому запрос
  * включает вызывающий. Перегенерация меняет содержимое под тем же номером: кэш этого номера
  * сбрасывает «Regenerate», а устаревшее перечитывается при каждом включении (`staleTime: 0`).
  */
 export const useAnalysisWriteProposal = (runId: string, index: number, enabled: boolean) =>
-  useQuery({
-    queryKey: analysisWriteKeys.proposal(runId, index),
-    queryFn: () => getAnalysisWriteProposal(runId, index),
-    enabled,
-    retry: false,
-    staleTime: 0,
-  });
+  useQuery(proposalQuery(runId, index, enabled));
+
+/**
+ * Предложения, содержимое которых сейчас на экране, с отпечатками — для «Accept all» опубликованной
+ * версии (T196). Те же ключи, что у карточек: перечитывается или не загрузилось — в список не входит.
+ */
+export const useShownAnalysisProposals = (
+  runId: string,
+  indexes: number[]
+): { index: number; print: string }[] =>
+  useQueries({ queries: indexes.map((index) => proposalQuery(runId, index, true)) }).flatMap(
+    (query, at) =>
+      query.data !== undefined && !query.isFetching && !query.isError
+        ? [{ index: indexes[at], print: query.data.print }]
+        : []
+  );
 
 /**
  * Старт, «продолжить», перестройка досье и действия над блоками хода (`useContentDraftActions`).
@@ -91,26 +110,33 @@ export const useAnalysisWriteProposal = (runId: string, index: number, enabled: 
  */
 export const useAnalysisWriteActions = (versionId: string) => {
   const queryClient = useQueryClient();
-  return useContentDraftActions<AnalysisWrite, { expectedPrint?: string }>({
-    versionId,
-    latestKey: analysisWriteKeys.latest(versionId),
-    start: (data) => startAnalysisWrite(versionId, data),
-    regenerate: ({ id, index, remark }) =>
-      regenerateAnalysisItem(id, index, remark ? { remark } : {}),
-    accept: ({ id, index, expectedPrint }) => acceptAnalysisItem(id, index, expectedPrint),
-    discardItem: ({ id, index }) => discardAnalysisItem(id, index),
-    discardRun: (id) => discardAnalysisWriteRun(id),
-    acceptAll: (id) => acceptAllAnalysisItems(id),
-    writesKey: analysisWriteKeys.writes(versionId),
-    proposalKey: analysisWriteKeys.proposal,
-    // Запись текста пересчитывает `usage` ядра (решение `F09 | F09-5 круг 1` S8): ядро версии
-    // перечитывается точечно, без хода ядра и хода меты.
-    afterWrite: (runId) =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: analysisWriteKeys.proposals(runId) }),
-        invalidateSeoCore(queryClient, versionId),
-      ]),
-  });
+  return useContentDraftActions<AnalysisWrite, { expectedPrint?: string; readConfirmed?: boolean }>(
+    {
+      versionId,
+      latestKey: analysisWriteKeys.latest(versionId),
+      start: (data) => startAnalysisWrite(versionId, data),
+      regenerate: ({ id, index, remark }) =>
+        regenerateAnalysisItem(id, index, remark ? { remark } : {}),
+      accept: ({ id, index, expectedPrint, readConfirmed }) =>
+        acceptAnalysisItem(id, index, expectedPrint, readConfirmed),
+      discardItem: ({ id, index }) => discardAnalysisItem(id, index),
+      discardRun: (id) => discardAnalysisWriteRun(id),
+      acceptAll: (id, data) => acceptAllAnalysisItems(id, data),
+      writesKey: analysisWriteKeys.writes(versionId),
+      proposalKey: analysisWriteKeys.proposal,
+      // Запись текста пересчитывает `usage` ядра (решение `F09 | F09-5 круг 1` S8): ядро версии
+      // перечитывается точечно, без хода ядра и хода меты.
+      afterWrite: (runId) =>
+        Promise.all([
+          queryClient.invalidateQueries({ queryKey: analysisWriteKeys.proposals(runId) }),
+          invalidateSeoCore(queryClient, versionId),
+          // Отказ «Accept» из-за снятой отметки ход не меняет: сама она не перечиталась бы (T196).
+          queryClient.invalidateQueries({
+            queryKey: autoTextReadKeys.state(versionId, 'analysis_write'),
+          }),
+        ]),
+    }
+  );
 };
 
 export type AnalysisWriteActions = ReturnType<typeof useAnalysisWriteActions>;

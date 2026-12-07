@@ -7,6 +7,7 @@ import {
   useAnalysisWriteEstimate,
   useAnalysisWriteProposal,
   useBookAnalysis,
+  useShownAnalysisProposals,
 } from '@/api/hooks';
 import {
   AcceptAll,
@@ -14,7 +15,9 @@ import {
   AutoTextReadMark,
   SeoCoverageSummary,
   showsSeoCoverage,
+  READ_ALL_LABEL,
   useAcceptAll,
+  useReadConfirm,
   useWrittenBlocks,
   WriteRunPanel,
 } from '@/components/admin/books/ContentDraft';
@@ -47,6 +50,8 @@ export interface AnalysisWriteProps {
    * и записи «Regenerate» — они ждут её конца (обратная сторона запрета Save, Б1).
    */
   saving: boolean;
+  /** Версия опубликована: принятый блок сразу на сайте — «Accept» только с «прочитано» (T196). */
+  published?: boolean;
 }
 
 /**
@@ -61,6 +66,7 @@ export const AnalysisWrite: FC<AnalysisWriteProps> = ({
   onBlocksWritten,
   core,
   saving,
+  published = false,
 }) => {
   const { data, isError, refetch } = useAnalysisWrite(versionId, true);
   // Тот же запрос, что у формы вкладки (общий ключ): сохранённые источники для «Verify facts».
@@ -72,6 +78,12 @@ export const AnalysisWrite: FC<AnalysisWriteProps> = ({
   const items = run ? sortItems(run.items) : [];
   // «Accept all» берёт предложения; перегенерируемые сервер не пробует.
   const acceptable = items.filter((i) => isPending(i) && !i.regenerating);
+  // Опубликованная версия принимает только показанное; не всё на экране — «Accept all» закрыт (T196).
+  const shown = useShownAnalysisProposals(
+    run?.id ?? '',
+    published && ready ? acceptable.map((i) => i.index) : []
+  );
+  const readAll = useReadConfirm(JSON.stringify(shown));
   const acceptAll = useAcceptAll<AnalysisAcceptAllSkipped, AnalysisWriteItem>({
     kind: 'analysis_write',
     versionId,
@@ -133,6 +145,7 @@ export const AnalysisWrite: FC<AnalysisWriteProps> = ({
         versionId={versionId}
         lang={lang}
         kind="analysis_write"
+        published={published}
         run={data === undefined ? undefined : run}
       />
 
@@ -155,13 +168,30 @@ export const AnalysisWrite: FC<AnalysisWriteProps> = ({
       {run && ready && (acceptable.length > 0 || allResult !== null) && (
         <AcceptAll
           pending={actions.acceptAll.isPending}
-          disabled={isError || saving || acceptable.length === 0}
+          disabled={
+            isError ||
+            saving ||
+            acceptable.length === 0 ||
+            (published && shown.length < acceptable.length)
+          }
+          readConfirm={
+            published
+              ? {
+                  ...readAll,
+                  label: READ_ALL_LABEL,
+                }
+              : null
+          }
           error={allResult?.error ?? null}
           skipped={allResult?.skipped ?? []}
           items={allResult?.items ?? run.items}
           refusalText={refusalText}
           skippedText={skippedText}
-          onAcceptAll={() => void acceptAll.accept()}
+          onAcceptAll={() =>
+            void acceptAll.accept(
+              published ? { readConfirmed: readAll.checked, items: shown } : undefined
+            )
+          }
         />
       )}
 
@@ -174,6 +204,7 @@ export const AnalysisWrite: FC<AnalysisWriteProps> = ({
               lang={lang}
               item={item}
               ready={ready}
+              published={published}
               disabled={actions.acceptAll.isPending || isError || saving}
               runSources={runSources}
               saved={saved}

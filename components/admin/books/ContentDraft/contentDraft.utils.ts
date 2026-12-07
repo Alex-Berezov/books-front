@@ -42,6 +42,10 @@ const REFUSALS: Record<string, string> = {
   DOSSIER_FRESH: 'The dossier is already fresh.',
   DRAFT_TOO_LONG:
     'The book text does not fit the analysis model: choose a model with a larger context in LLM settings.',
+  AUTO_TEXT_READ_REQUIRED:
+    'The version is published, so accepted text goes to the site at once: reload the page, read the text and confirm it.',
+  AUTO_TEXT_NOT_READ:
+    'Earlier model text of this tab is not marked read: read it and press Mark as read first.',
 };
 
 /** Подпись отказа по коду: своя, затем запуска перевода (как `refusalText`); чужой код — `undefined`. */
@@ -210,11 +214,11 @@ export const contentDraftKindOf = (
             : 'summary_write';
 
 /**
- * Пропущенные пункты из тела 409 «не готов» (обрыв «Accept all», код `notReadyCode` своего хода);
+ * Пропущенные пункты из тела 409, оборвавшего «Accept all» (`stopCodes` своего хода);
  * иной отказ — пусто.
  */
-export const skippedOfError = <S>(error: unknown, notReadyCode: string): S[] => {
-  if (!(error instanceof ApiError) || refusalCode(error) !== notReadyCode) return [];
+export const skippedOfError = <S>(error: unknown, ...stopCodes: string[]): S[] => {
+  if (!(error instanceof ApiError) || !stopCodes.includes(refusalCode(error) ?? '')) return [];
   const skipped = (error.data as { skipped?: unknown } | undefined)?.skipped;
   return Array.isArray(skipped) ? (skipped as S[]) : [];
 };

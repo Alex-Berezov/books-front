@@ -7,6 +7,7 @@ export { DraftItemCard, useDraftItemAction } from './DraftItemCard';
 export { SeoCoverageSummary, SeoEntityCoverageList } from './SeoCoverageSummary';
 export { seoMainMissingText, seoMainUsedText, showsSeoCoverage } from './seoCoverage.utils';
 export { ProposalStatus, SourceLinks, VerifyFactsNote } from './ProposalParts';
+export { READ_ALL_LABEL, ReadConfirm, useReadConfirm } from './ReadConfirm';
 export { ItemCheck } from './ItemCheck';
 export { ItemRegenerate } from './ItemRegenerate';
 export { ItemResume } from './ItemResume';

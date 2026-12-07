@@ -10,6 +10,7 @@ import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-quer
 import { resumeLlmOperation } from '@/api/endpoints/admin/llm';
 import type { ApiError } from '@/types/api';
 import type {
+  AcceptAllItemsRequest,
   ContentDraftAcceptAll,
   ContentDraftDiscardRun,
   ContentDraftRun,
@@ -23,6 +24,9 @@ export interface DraftItemVars {
   index: number;
 }
 
+/** «Accept all»: ход и, на опубликованной версии, показанные предложения с «прочитано» (T196). */
+type AcceptAllVars = { id: string } & AcceptAllItemsRequest;
+
 export interface ContentDraftActionsConfig<R, A extends object> {
   versionId: string;
   /** Ключ последнего хода версии: его перечитывают все действия. */
@@ -32,7 +36,7 @@ export interface ContentDraftActionsConfig<R, A extends object> {
   accept: (vars: DraftItemVars & A) => Promise<ContentDraftRun>;
   discardItem: (vars: DraftItemVars) => Promise<ContentDraftRun>;
   discardRun: (id: string) => Promise<ContentDraftDiscardRun>;
-  acceptAll: (id: string) => Promise<ContentDraftAcceptAll>;
+  acceptAll: (id: string, data: AcceptAllItemsRequest) => Promise<ContentDraftAcceptAll>;
   /** Ключ мутаций, которые пишут в поля вкладки («Accept», «Accept all», «Regenerate»). */
   writesKey?: QueryKey;
   /** Содержимое предложения номера: «Regenerate» его сбрасывает — придёт другое. */
@@ -84,10 +88,10 @@ export const useContentDraftActions = <R, A extends object>(
     mutationFn: (vars) => config.discardItem(vars),
     onSettled: refresh,
   });
-  const acceptAll = useMutation<ContentDraftAcceptAll, ApiError, string>({
+  const acceptAll = useMutation<ContentDraftAcceptAll, ApiError, AcceptAllVars>({
     ...writes,
-    mutationFn: (id) => config.acceptAll(id),
-    onSettled: (_data, _error, id) => refreshAfterWrite(id),
+    mutationFn: ({ id, ...data }) => config.acceptAll(id, data),
+    onSettled: (_data, _error, { id }) => refreshAfterWrite(id),
   });
   const rebuildDossier = useRebuildDossier(config.versionId);
   return { start, resume, discardRun, regenerate, accept, discardItem, acceptAll, rebuildDossier };

@@ -12,7 +12,9 @@ import {
   useAnalysisWriteEstimate,
   useAnalysisWritesInFlight,
   useAnalysisWriteProposal,
+  useShownAnalysisProposals,
 } from '@/api/hooks/useAnalysisWrite';
+import { autoTextReadKeys } from '@/api/hooks/useAutoTextRead';
 import { dossierKeys } from '@/api/hooks/useDossier';
 import { seoCoreQueryKeys } from '@/api/hooks/useSeoCore';
 import { summaryWriteKeys } from '@/api/hooks/useSummaryWrite';
@@ -135,6 +137,45 @@ describe('useAnalysisWriteActions', () => {
     client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   });
 
+  it('useShownAnalysisProposals: only loaded proposals with their prints; one being re-read drops out (T196)', async () => {
+    api.getAnalysisWriteProposal.mockImplementation((_id: string, index: number) =>
+      index === 1 ? Promise.reject(new Error('500')) : Promise.resolve({ print: `p${index}` })
+    );
+    const { result } = renderHook(() => useShownAnalysisProposals('d1', [0, 1, 2]), { wrapper });
+    expect(result.current).toEqual([]);
+    await waitFor(() =>
+      expect(result.current).toEqual([
+        { index: 0, print: 'p0' },
+        { index: 2, print: 'p2' },
+      ])
+    );
+    api.getAnalysisWriteProposal.mockImplementation(() => new Promise(() => undefined));
+    act(() => {
+      void client.invalidateQueries({ queryKey: analysisWriteKeys.proposal('d1', 0) });
+    });
+    await waitFor(() => expect(result.current).toEqual([{ index: 2, print: 'p2' }]));
+  });
+
+  it('the read confirmation and the prints reach the endpoints (T196)', async () => {
+    api.acceptAnalysisItem.mockResolvedValueOnce({});
+    api.acceptAllAnalysisItems.mockResolvedValueOnce({});
+    const all = { readConfirmed: true, items: [{ index: 2, print: 'p2' }] };
+    const { result } = renderHook(() => useAnalysisWriteActions('v1'), { wrapper });
+    await act(() =>
+      result.current.accept.mutateAsync({
+        id: 'd1',
+        index: 2,
+        expectedPrint: 'p2',
+        readConfirmed: true,
+      })
+    );
+    await act(() => result.current.acceptAll.mutateAsync({ id: 'd1', ...all }));
+    expect(api.acceptAnalysisItem).toHaveBeenCalledTimes(1);
+    expect(api.acceptAnalysisItem).toHaveBeenCalledWith('d1', 2, 'p2', true);
+    expect(api.acceptAllAnalysisItems).toHaveBeenCalledTimes(1);
+    expect(api.acceptAllAnalysisItems).toHaveBeenCalledWith('d1', all);
+  });
+
   it('Accept and Accept all re-read every proposal of the run (neighbours are rebuilt), on a 409 too', async () => {
     api.acceptAnalysisItem.mockRejectedValueOnce(new Error('409'));
     api.acceptAllAnalysisItems.mockResolvedValueOnce({});
@@ -150,7 +191,7 @@ describe('useAnalysisWriteActions', () => {
     expect(client.getQueryState(analysisWriteKeys.proposal('d2', 1))?.isInvalidated).toBe(false);
     client.setQueryData(analysisWriteKeys.proposal('d1', 1), { text: 'a2' });
     expect(client.getQueryState(analysisWriteKeys.proposal('d1', 1))?.isInvalidated).toBe(false);
-    await act(() => result.current.acceptAll.mutateAsync('d1'));
+    await act(() => result.current.acceptAll.mutateAsync({ id: 'd1' }));
     expect(client.getQueryState(analysisWriteKeys.proposal('d1', 1))?.isInvalidated).toBe(true);
   });
 
@@ -172,7 +213,7 @@ describe('useAnalysisWriteActions', () => {
     act(() => result.current.accept.mutate({ id: 'd1', index: 2 }));
     await waitFor(() => expect(writes()).toBe(1));
     act(() => {
-      result.current.acceptAll.mutate('d1');
+      result.current.acceptAll.mutate({ id: 'd1' });
       result.current.regenerate.mutate({ id: 'd1', index: 3 });
     });
     await waitFor(() => expect(writes()).toBe(3));
@@ -198,12 +239,12 @@ describe('useAnalysisWriteActions', () => {
         .catch(() => undefined)
     );
     await act(() => result.current.discardItem.mutateAsync({ id: 'd1', index: 1 }));
-    await act(() => result.current.acceptAll.mutateAsync('d1'));
+    await act(() => result.current.acceptAll.mutateAsync({ id: 'd1' }));
     await act(() => result.current.discardRun.mutateAsync('d1'));
     expect(api.acceptAnalysisItem).toHaveBeenCalledTimes(1);
-    expect(api.acceptAnalysisItem).toHaveBeenCalledWith('d1', 2, 'print-2');
+    expect(api.acceptAnalysisItem).toHaveBeenCalledWith('d1', 2, 'print-2', undefined);
     expect(api.discardAnalysisItem).toHaveBeenCalledWith('d1', 1);
-    expect(api.acceptAllAnalysisItems).toHaveBeenCalledWith('d1');
+    expect(api.acceptAllAnalysisItems).toHaveBeenCalledWith('d1', {});
     expect(api.discardAnalysisWriteRun).toHaveBeenCalledWith('d1');
     // Accept и Accept all перечитывают и ядро версии (пересчёт `usage`, S8) — точечно, не весь
     // `seo-core`: ход ядра и ход меты не трогаются.
@@ -211,13 +252,15 @@ describe('useAnalysisWriteActions', () => {
       analysisWriteKeys.latest('v1'),
       analysisWriteKeys.proposals('d1'),
       seoCoreQueryKeys.core('v1'),
+      autoTextReadKeys.state('v1', 'analysis_write'),
       analysisWriteKeys.latest('v1'),
       analysisWriteKeys.latest('v1'),
       analysisWriteKeys.proposals('d1'),
       seoCoreQueryKeys.core('v1'),
+      autoTextReadKeys.state('v1', 'analysis_write'),
       analysisWriteKeys.latest('v1'),
     ]);
-    expect(spy).toHaveBeenCalledTimes(8);
+    expect(spy).toHaveBeenCalledTimes(10);
   });
 
   it('Regenerate sends the remark and drops the old content of that proposal only', async () => {

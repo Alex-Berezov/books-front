@@ -8,6 +8,8 @@ export interface SummaryTabProps {
   versionId: string;
   /** `admin`: ход «Write Summary» (F06-3); остальным ролям его нет вовсе. */
   isAdmin?: boolean;
+  /** Версия опубликована: «Accept» хода — только с отметкой «прочитано» (T196). */
+  published?: boolean;
   /** Язык админки: ссылка на «LLM settings» из отказа и паузы хода. */
   lang?: SupportedLang;
 }

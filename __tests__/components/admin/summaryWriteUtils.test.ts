@@ -50,6 +50,7 @@ const item = (patch: Partial<SummaryWriteItem> = {}): SummaryWriteItem => ({
   title: 'A',
   readerChapter: 1,
   html: '<p>x</p>',
+  print: 'print-0',
   attempt: 1,
   verdict: 'ok',
   remarks: [],

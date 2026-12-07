@@ -10,6 +10,7 @@ import styles from './ContentDraft.module.scss';
 import { isNothingToAdd, isPending } from './contentDraft.utils';
 import { DraftItemCard, useDraftItemAction, type DraftCardItem } from './DraftItemCard';
 import { ItemCheck } from './ItemCheck';
+import { useReadConfirm } from './ReadConfirm';
 
 /** Блок хода анализа или мира, как его видит общая карточка. */
 export interface BlockCardItem extends DraftCardItem {
@@ -67,9 +68,16 @@ export interface BlockItemCardProps<I extends BlockCardItem, V extends { print: 
   ready: boolean;
   /** Действия закрыты: идёт «Accept all», ход не перечитывается, идёт запись формы. */
   disabled: boolean;
+  /** Принятое сразу на сайте: «Accept» — только с отметкой «прочитано» (T196; не у мира). */
+  readRequired?: boolean;
   useProposal: UseProposal<V>;
   actions: {
-    accept: AsyncAction<{ id: string; index: number; expectedPrint: string }>;
+    accept: AsyncAction<{
+      id: string;
+      index: number;
+      expectedPrint: string;
+      readConfirmed?: boolean;
+    }>;
     discardItem: AsyncAction<{ id: string; index: number }>;
     regenerate: AsyncAction<{ id: string; index: number; remark?: string }>;
     resume: ItemResumeProps['resume'];
@@ -110,6 +118,7 @@ export const BlockItemCard = <I extends BlockCardItem, V extends { print: string
   check,
   ready,
   disabled,
+  readRequired = false,
   useProposal,
   actions,
   regenerable,
@@ -128,6 +137,7 @@ export const BlockItemCard = <I extends BlockCardItem, V extends { print: string
   const wanted = ready && isPending(item) && !item.regenerating;
   const proposal = useProposal(runId, item.index, wanted);
   const fresh = wanted && proposal.data !== undefined && !proposal.isFetching && !proposal.isError;
+  const readConfirm = useReadConfirm(fresh ? proposal.data?.print : undefined);
   const changed = blockChangedOf(error);
   const nothing = isNothingToAdd(item);
   const vars = { id: runId, index: item.index };
@@ -142,7 +152,8 @@ export const BlockItemCard = <I extends BlockCardItem, V extends { print: string
     // Без показанного предложения принимать нечего: иначе запрос ушёл бы без сверки отпечатка.
     if (!fresh || proposal.data === undefined) return;
     const expectedPrint = proposal.data.print;
-    if (!(await run(() => actions.accept.mutateAsync({ ...vars, expectedPrint })))) return;
+    const read = readRequired ? { readConfirmed: readConfirm.checked } : {};
+    if (!(await run(() => actions.accept.mutateAsync({ ...vars, expectedPrint, ...read })))) return;
     onDecided();
     onAccepted?.();
   };
@@ -204,6 +215,7 @@ export const BlockItemCard = <I extends BlockCardItem, V extends { print: string
       refusalText={refusalText}
       pending={isPending(item)}
       acceptBlocked={!fresh}
+      readConfirm={readRequired ? readConfirm : null}
       onAccept={() => void accept()}
       onDiscard={() => void discard()}
       regenerate={

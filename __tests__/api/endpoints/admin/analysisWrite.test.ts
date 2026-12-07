@@ -80,6 +80,16 @@ describe('admin analysis run endpoints', () => {
     ]);
   });
 
+  it('a published version: Accept and Accept all carry readConfirmed and the shown prints (T196)', async () => {
+    const all = { readConfirmed: true, items: [{ index: 5, print: 'print-5' }] };
+    await acceptAnalysisItem('d1', 5, 'print-5', true);
+    await acceptAllAnalysisItems('d1', all);
+    expect(seen.map(({ body }) => body)).toEqual([
+      { expectedPrint: 'print-5', readConfirmed: true },
+      all,
+    ]);
+  });
+
   it('proposal content and item actions go to items/:index; the run is discarded by discard-run', async () => {
     await getAnalysisWriteProposal('d1', 4);
     await regenerateAnalysisItem('d1', 3, { remark: 'Less general' });

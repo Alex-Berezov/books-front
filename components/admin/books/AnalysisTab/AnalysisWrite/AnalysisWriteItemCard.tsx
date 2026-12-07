@@ -23,6 +23,8 @@ export interface AnalysisWriteItemCardProps {
   item: AnalysisWriteItem;
   /** Ход готов: блоки можно принимать, отбрасывать и перегенерировать (иначе сервер ответит 409). */
   ready: boolean;
+  /** Версия опубликована: «Accept» — только с отметкой «прочитано» (T196). */
+  published: boolean;
   /** Действия закрыты: идёт «Accept all» или ход не перечитывается. */
   disabled: boolean;
   /** Источники предложения `sources` этого хода — для «Verify facts» блоков шага 5. */
@@ -60,6 +62,7 @@ export const AnalysisWriteItemCard: FC<AnalysisWriteItemCardProps> = ({
   lang,
   item,
   ready,
+  published,
   disabled,
   runSources,
   saved,
@@ -76,6 +79,7 @@ export const AnalysisWriteItemCard: FC<AnalysisWriteItemCardProps> = ({
     check={checkOf(item)}
     ready={ready}
     disabled={disabled}
+    readRequired={published}
     useProposal={useAnalysisWriteProposal}
     actions={actions}
     regenerable={isRegenerable(item)}

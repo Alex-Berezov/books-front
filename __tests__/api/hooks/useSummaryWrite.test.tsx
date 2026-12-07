@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { analysisWriteKeys, worldWriteKeys } from '@/api/hooks/draftKeys';
+import { autoTextReadKeys } from '@/api/hooks/useAutoTextRead';
 import { summaryKeys } from '@/api/hooks/useBookSummary';
 import { dossierKeys } from '@/api/hooks/useDossier';
 import { seoCoreQueryKeys } from '@/api/hooks/useSeoCore';
@@ -50,6 +51,7 @@ const item = (regenerating: boolean): SummaryWriteItem => ({
   title: 'A',
   readerChapter: 1,
   html: '<p>x</p>',
+  print: 'print-0',
   attempt: 1,
   verdict: 'ok',
   remarks: [],
@@ -129,6 +131,8 @@ const WITH_FIELDS = [
   summaryKeys.section('s2'),
   // Запись текста пересчитывает `usage` ядра (S8): ядро версии — точечно, не весь `seo-core`.
   seoCoreQueryKeys.core('v1'),
+  // Отметка «прочитано»: отказ из-за снятой отметки хода не меняет (T196).
+  autoTextReadKeys.state('v1', 'summary_write'),
 ];
 
 describe('useSummaryWriteActions', () => {
@@ -149,6 +153,29 @@ describe('useSummaryWriteActions', () => {
         { id: 's2', number: 2, title: 'B', readerChapter: 2, updatedAt: '' },
       ],
     });
+  });
+
+  it('the read confirmation and the prints reach the endpoints (T196)', async () => {
+    api.acceptSummaryItem.mockResolvedValueOnce({});
+    api.acceptAllSummaryItems.mockResolvedValueOnce({});
+    const all = { readConfirmed: true, items: [{ index: 2, print: 'p2' }] };
+    const { result } = renderHook(() => useSummaryWriteActions('v1'), { wrapper });
+    await act(() =>
+      result.current.accept.mutateAsync({
+        id: 'd1',
+        index: 2,
+        expectedPrint: 'p2',
+        readConfirmed: true,
+      })
+    );
+    await act(() => result.current.acceptAll.mutateAsync({ id: 'd1', ...all }));
+    expect(api.acceptSummaryItem).toHaveBeenCalledTimes(1);
+    expect(api.acceptSummaryItem).toHaveBeenCalledWith('d1', 2, {
+      expectedPrint: 'p2',
+      readConfirmed: true,
+    });
+    expect(api.acceptAllSummaryItems).toHaveBeenCalledTimes(1);
+    expect(api.acceptAllSummaryItems).toHaveBeenCalledWith('d1', all);
   });
 
   it('Accept posts the item and refreshes the run and the summary of the version', async () => {
@@ -183,8 +210,8 @@ describe('useSummaryWriteActions', () => {
     api.regenerateSummaryItem.mockResolvedValue({});
     const { result } = renderHook(() => useSummaryWriteActions('v1'), { wrapper });
     const spy = vi.spyOn(client, 'invalidateQueries');
-    await act(() => result.current.acceptAll.mutateAsync('d1'));
-    expect(api.acceptAllSummaryItems).toHaveBeenCalledWith('d1');
+    await act(() => result.current.acceptAll.mutateAsync({ id: 'd1' }));
+    expect(api.acceptAllSummaryItems).toHaveBeenCalledWith('d1', {});
     expect(keys(spy)).toEqual(WITH_FIELDS);
     expect(spy).toHaveBeenCalledTimes(WITH_FIELDS.length);
     spy.mockClear();

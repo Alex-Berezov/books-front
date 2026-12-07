@@ -1035,7 +1035,7 @@ describe('WorldWrite (F08-4b)', () => {
         within(list).getByText(/Anna: Short description: the world import refused the write/)
       ).toBeInTheDocument();
       expect(actions().acceptAll.mutateAsync).toHaveBeenCalledTimes(1);
-      expect(actions().acceptAll.mutateAsync).toHaveBeenCalledWith('d1');
+      expect(actions().acceptAll.mutateAsync).toHaveBeenCalledWith({ id: 'd1' });
     });
 
     it('a stopped pass (WORLD_WRITE_NOT_READY) names the skipped items and the refusal', async () => {

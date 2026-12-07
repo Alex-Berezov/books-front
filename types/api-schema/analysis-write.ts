@@ -267,7 +267,8 @@ export interface AnalysisWriteValue {
 export type AnalysisAcceptAllSkipCode =
   | 'ANALYSIS_WRITE_REFUSED'
   | 'ANALYSIS_BLOCK_CHANGED'
-  | 'ANALYSIS_REGEN_IN_PROGRESS';
+  | 'ANALYSIS_REGEN_IN_PROGRESS'
+  | 'ANALYSIS_PROPOSAL_CHANGED';
 
 export interface AnalysisAcceptAllSkipped {
   /** Номер пункта в `items`. */

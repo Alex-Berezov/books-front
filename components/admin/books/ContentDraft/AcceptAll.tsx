@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { Button } from '@/components/admin/common/Button';
 import styles from './ContentDraft.module.scss';
+import { ReadConfirm, type ReadConfirmProps } from './ReadConfirm';
 
 interface Skipped {
   index: number;
@@ -69,6 +70,8 @@ export interface AcceptAllProps<S extends Skipped, I extends Skipped> extends Om
   pending: boolean;
   /** Принимать нечего, ход не перечитывается или идёт запись формы. */
   disabled: boolean;
+  /** Опубликованная версия: отметка «прочитано» с подписью (T196); `null` — не нужна. */
+  readConfirm?: Omit<ReadConfirmProps, 'disabled'> | null;
   onAcceptAll: () => void;
 }
 
@@ -79,16 +82,18 @@ export interface AcceptAllProps<S extends Skipped, I extends Skipped> extends Om
 export const AcceptAll = <S extends Skipped, I extends Skipped>({
   pending,
   disabled,
+  readConfirm = null,
   onAcceptAll,
   ...outcome
 }: AcceptAllProps<S, I>): ReactNode => (
   <>
     <div className={styles.actions}>
+      {readConfirm && <ReadConfirm {...readConfirm} disabled={pending || disabled} />}
       <Button
         variant="primary"
         onClick={onAcceptAll}
         loading={pending}
-        disabled={pending || disabled}
+        disabled={pending || disabled || readConfirm?.checked === false}
       >
         Accept all
       </Button>

@@ -61,6 +61,7 @@ const written: SummaryWriteItem = {
   title: null,
   readerChapter: null,
   html: '<p>Run full.</p>',
+  print: 'print-0',
   attempt: 1,
   verdict: 'ok',
   remarks: [],

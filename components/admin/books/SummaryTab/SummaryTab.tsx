@@ -45,7 +45,7 @@ export const SummaryTab: FC<SummaryTabProps> = (props) => {
     isSavingBrief,
     loadFailed,
   } = useSummaryTab(props);
-  const { isAdmin = false, lang = 'en', versionId } = props;
+  const { isAdmin = false, lang = 'en', published = false, versionId } = props;
   // Ход зовёт его из эффекта: одна функция на всю жизнь вкладки, без лишних перезапусков.
   const onFieldsWritten = useCallback(
     (fields: SummaryWriteField[]) => void reloadFields(fields),
@@ -65,7 +65,12 @@ export const SummaryTab: FC<SummaryTabProps> = (props) => {
       <h2 className={styles.title}>Book Summary</h2>
 
       {isAdmin && (
-        <SummaryWrite versionId={versionId} lang={lang} onFieldsWritten={onFieldsWritten} />
+        <SummaryWrite
+          versionId={versionId}
+          lang={lang}
+          published={published}
+          onFieldsWritten={onFieldsWritten}
+        />
       )}
 
       {loadFailed ? (

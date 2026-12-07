@@ -102,6 +102,19 @@ describe('AutoTextReadMark (T184)', () => {
     expect(view.container).toBeEmptyDOMElement();
   });
 
+  it('a published version: the mark is about Accept, not about publication (T196)', async () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AutoTextReadMark versionId="v1" lang="en" kind="summary_write" published run={null} />
+      </QueryClientProvider>
+    );
+    expect(await screen.findByText(/it is already on the site\. Accept is refused/)).toBeTruthy();
+    expect(screen.queryByText(/not published until/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as read' }));
+    expect(await screen.findByText(/Marked read/)).toBeTruthy();
+    expect(screen.queryByText(/can be published/)).toBeNull();
+  });
+
   it('a failed read of the mark is shown with Retry, not hidden', async () => {
     server.use(http.get(PATH, () => HttpResponse.json({ message: 'boom' }, { status: 500 })));
     renderMark();

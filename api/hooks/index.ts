@@ -456,6 +456,7 @@ export {
   useAnalysisWritesInFlight,
   useAnalysisWriteEstimate,
   useAnalysisWriteProposal,
+  useShownAnalysisProposals,
 } from './useAnalysisWrite';
 export type { AnalysisWriteActions } from './useAnalysisWrite';
 

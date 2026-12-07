@@ -121,6 +121,7 @@ const item = (patch: Partial<SummaryWriteItem> = {}): SummaryWriteItem => ({
   title: 'The storm',
   readerChapter: 1,
   html: '<p>Proposed text.</p>',
+  print: 'print-0',
   attempt: 1,
   verdict: 'ok',
   remarks: [],
@@ -193,6 +194,126 @@ describe('SummaryWrite (F06-3)', () => {
       rebuildDossier: mutation(),
       refreshFields: vi.fn().mockResolvedValue(undefined),
     };
+  });
+
+  describe('a published version: Accept only with the read confirmation (T196)', () => {
+    const published = () => (
+      <SummaryWrite versionId="v1" lang="en" published onFieldsWritten={onFieldsWritten} />
+    );
+    const checkbox = (name: RegExp) => screen.getByRole('checkbox', { name });
+    const ONE = /I have read this text/;
+    const ALL = /I have read all the proposals/;
+
+    it('Accept is closed until the box is ticked and sends the print; a new text unticks it', async () => {
+      const { rerender } = render(published());
+      expect(checkbox(ONE)).not.toBeChecked();
+      expect(button('Accept')).toBeDisabled();
+      fireEvent.click(checkbox(ONE));
+      expect(button('Accept')).toBeEnabled();
+      hooks.run = run({ items: [item({ print: 'print-new' })] });
+      rerender(published());
+      expect(checkbox(ONE)).not.toBeChecked();
+      expect(button('Accept')).toBeDisabled();
+      fireEvent.click(checkbox(ONE));
+      fireEvent.click(button('Accept'));
+      await waitFor(() => expect(actions().accept.mutateAsync).toHaveBeenCalledTimes(1));
+      expect(actions().accept.mutateAsync).toHaveBeenCalledWith({
+        id: 'd1',
+        index: 0,
+        expectedPrint: 'print-new',
+        readConfirmed: true,
+      });
+    });
+
+    it('Accept all sends the shown proposals with their prints', async () => {
+      // Перегенерируемый пункт в список не входит.
+      hooks.run = run({
+        items: [
+          item(),
+          item({ index: 1, number: 2, regenerating: true }),
+          full({ print: 'print-4' }),
+        ],
+      });
+      render(published());
+      expect(button('Accept all')).toBeDisabled();
+      fireEvent.click(checkbox(ALL));
+      fireEvent.click(button('Accept all'));
+      await waitFor(() => expect(actions().acceptAll.mutateAsync).toHaveBeenCalledTimes(1));
+      expect(actions().acceptAll.mutateAsync).toHaveBeenCalledWith({
+        id: 'd1',
+        readConfirmed: true,
+        items: [
+          { index: 0, print: 'print-0' },
+          { index: 4, print: 'print-4' },
+        ],
+      });
+    });
+
+    it('Accept all: another text under the same number unticks the box', () => {
+      const { rerender } = render(published());
+      fireEvent.click(checkbox(ALL));
+      expect(button('Accept all')).toBeEnabled();
+      hooks.run = run({ items: [item({ print: 'print-new' })] });
+      rerender(published());
+      expect(checkbox(ALL)).not.toBeChecked();
+      expect(button('Accept all')).toBeDisabled();
+    });
+
+    it('the proposal changed: the refusal stays at the new text re-read before it, until the next action', async () => {
+      const { rerender } = render(published());
+      let refuse: (e: unknown) => void = () => undefined;
+      actions().accept.mutateAsync.mockImplementationOnce(
+        () => new Promise((_resolve, reject) => (refuse = reject))
+      );
+      fireEvent.click(checkbox(ONE));
+      fireEvent.click(button('Accept'));
+      // Ход перечитан раньше, чем мутация отдала отказ (`onSettled`).
+      hooks.run = run({ items: [item({ html: '<p>New text.</p>', print: 'print-new' })] });
+      rerender(published());
+      refuse(conflict({ code: 'SUMMARY_PROPOSAL_CHANGED' }));
+      expect(await screen.findByText(/The proposal changed since you read it/)).toBeInTheDocument();
+      fireEvent.click(checkbox(ONE));
+      fireEvent.click(button('Accept'));
+      await waitFor(() => expect(screen.queryByText(/The proposal changed since/)).toBeNull());
+    });
+
+    it.each([
+      ['AUTO_TEXT_READ_REQUIRED', /goes to the site at once: reload the page/],
+      ['AUTO_TEXT_NOT_READ', /Mark as read/],
+    ])('the refusal %s is told in words', async (code, text) => {
+      render(published());
+      actions().accept.mutateAsync.mockRejectedValueOnce(conflict({ code }));
+      fireEvent.click(checkbox(ONE));
+      fireEvent.click(button('Accept'));
+      expect((await screen.findByRole('alert')).textContent).toMatch(text);
+      expect(screen.getByRole('alert').textContent).not.toContain('conflict');
+    });
+
+    it.each([
+      ['AUTO_TEXT_READ_REQUIRED', /goes to the site at once: reload the page/],
+      ['AUTO_TEXT_NOT_READ', /Mark as read/],
+    ])(
+      'published in another tab: %s stays when the waiting section became a proposal',
+      async (code, text) => {
+        hooks.run = run({ items: [item({ outcome: 'waiting' })] });
+        const { rerender } = view();
+        let refuse: (e: unknown) => void = () => undefined;
+        actions().accept.mutateAsync.mockImplementationOnce(
+          () => new Promise((_resolve, reject) => (refuse = reject))
+        );
+        fireEvent.click(button('Accept'));
+        hooks.run = run();
+        rerender(element());
+        refuse(conflict({ code }));
+        expect((await screen.findByRole('alert')).textContent).toMatch(text);
+      }
+    );
+
+    it('an unpublished version has no boxes', () => {
+      view();
+      expect(screen.queryByRole('checkbox')).toBeNull();
+      expect(button('Accept')).toBeEnabled();
+    });
   });
 
   it('the read mark of this tab asks for the summary_write kind of this version (T184)', () => {
@@ -760,7 +881,7 @@ describe('SummaryWrite (F06-3)', () => {
       await waitFor(() => expect(onFieldsWritten).toHaveBeenCalledTimes(1));
       expect(onFieldsWritten).toHaveBeenCalledWith(['full']);
       expect(actions().acceptAll.mutateAsync).toHaveBeenCalledTimes(1);
-      expect(actions().acceptAll.mutateAsync).toHaveBeenCalledWith('d1');
+      expect(actions().acceptAll.mutateAsync).toHaveBeenCalledWith({ id: 'd1' });
     });
 
     it('is available with waiting sections only', () => {

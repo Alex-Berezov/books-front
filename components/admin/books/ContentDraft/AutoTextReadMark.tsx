@@ -45,6 +45,8 @@ export interface AutoTextReadMarkProps {
   versionId: string;
   lang: SupportedLang;
   kind: AutoTextRunKind;
+  /** Версия опубликована: текст уже на сайте, отметка решает не публикацию, а «Accept» (T196). */
+  published?: boolean;
   /**
    * Ход на экране; `undefined` — ещё грузится. Ход записал текст (исходы элементов, перегенерация,
    * статус) — отметка могла сняться сама; пока ход пишет, отметить нельзя.
@@ -56,7 +58,13 @@ export interface AutoTextReadMarkProps {
  * Отметка редактора «прочитано» (T184): без неё версия с текстом модели в полях вкладки
  * не публикуется. Текст модели, легший после отметки, снимает её сам; ручная правка — нет.
  */
-export const AutoTextReadMark: FC<AutoTextReadMarkProps> = ({ versionId, lang, kind, run }) => {
+export const AutoTextReadMark: FC<AutoTextReadMarkProps> = ({
+  versionId,
+  lang,
+  kind,
+  published = false,
+  run,
+}) => {
   const { query, mark, unmark, refreshAfterRun } = useAutoTextRead(versionId, kind);
   // Ход ещё грузится — отпечатка нет: первый показ читает отметку сам (`useQuery`), без второго GET.
   const stamp = run === undefined ? undefined : runStamp(run);
@@ -80,7 +88,8 @@ export const AutoTextReadMark: FC<AutoTextReadMarkProps> = ({ versionId, lang, k
   if (query.isError) {
     return (
       <p className={styles.error} role="alert">
-        Failed to load the read mark: publication may be refused until the text is marked read.{' '}
+        Failed to load the read mark: {published ? 'Accept' : 'publication'} may be refused until
+        the text is marked read.{' '}
         <Button variant="link" onClick={() => void query.refetch()}>
           Retry
         </Button>
@@ -99,7 +108,8 @@ export const AutoTextReadMark: FC<AutoTextReadMarkProps> = ({ versionId, lang, k
         {state.read ? (
           <>
             <span className={styles.hint}>
-              Marked read {formatDateTime(state.readAt, lang)}: the version can be published.
+              Marked read {formatDateTime(state.readAt, lang)}
+              {published ? '.' : ': the version can be published.'}
             </span>
             <Button
               variant="ghost"
@@ -116,8 +126,10 @@ export const AutoTextReadMark: FC<AutoTextReadMarkProps> = ({ versionId, lang, k
         ) : (
           <>
             <span className={styles.hint}>
-              Model text written {formatDateTime(state.autoTextAt, lang)} is not marked read: the
-              version is not published until it is.
+              Model text written {formatDateTime(state.autoTextAt, lang)} is not marked read:{' '}
+              {published
+                ? 'it is already on the site. Accept is refused until it is marked.'
+                : 'the version is not published until it is.'}
               {writing ? ' The run is still writing: mark it read when the run ends.' : ''}
             </span>
             <Button

@@ -224,6 +224,8 @@ const SKIP_TEXT: Record<AnalysisAcceptAllSkipCode, string> = {
   ANALYSIS_BLOCK_CHANGED: 'the editor changed the block',
   ANALYSIS_WRITE_REFUSED: 'the analysis refused the write',
   ANALYSIS_REGEN_IN_PROGRESS: 'the block is being regenerated',
+  ANALYSIS_PROPOSAL_CHANGED:
+    'the proposal changed after you read it (accepted themes rebuild their links): read it again',
 };
 
 /** Строка пропущенного пункта; при полном списке источников — что делать. */

@@ -85,6 +85,12 @@ vi.mock('@/api/hooks', async () => ({
       refetch: hooks.refetchProposal,
     };
   },
+  // Как настоящий: только загруженное и не перечитываемое.
+  useShownAnalysisProposals: (_run: string, indexes: number[]) =>
+    indexes.flatMap((index) => {
+      const shown = hooks.proposals[index] as { print: string } | undefined;
+      return shown && !hooks.fetching.includes(index) ? [{ index, print: shown.print }] : [];
+    }),
   useBookAnalysis: () => ({
     data: hooks.analysisError ? undefined : hooks.analysis,
     isError: hooks.analysisError,
@@ -274,6 +280,94 @@ describe('AnalysisWrite (F07-3a)', () => {
       rebuildDossier: mutation(),
     };
   });
+
+  it('a published version (T196): Accept and Accept all only with the read confirmation; Accept all waits for every proposal to be shown', async () => {
+    hooks.run = run({ items: [item(), item({ index: 1, target: 'titleMeaning' })] });
+    const published = () => (
+      <AnalysisWrite
+        versionId="v1"
+        lang="en"
+        published
+        onBlocksWritten={onBlocksWritten}
+        core={coreState}
+        saving={false}
+      />
+    );
+    const { rerender } = render(published());
+    const [all, first] = screen.getAllByRole('checkbox');
+    const [accept] = screen.getAllByRole('button', { name: 'Accept' });
+    expect(button('Accept all')).toBeDisabled();
+    expect(accept).toBeDisabled();
+    fireEvent.click(first);
+    fireEvent.click(accept);
+    await waitFor(() => expect(actions().accept.mutateAsync).toHaveBeenCalledTimes(1));
+    expect(actions().accept.mutateAsync).toHaveBeenCalledWith({
+      id: 'd1',
+      index: 0,
+      expectedPrint: 'print-1',
+      readConfirmed: true,
+    });
+    expect(all).toBeDisabled();
+    hooks.proposals = { ...hooks.proposals, 1: value({ text: 'Title', print: 'print-t' }) };
+    rerender(published());
+    await waitFor(() => expect(all).toBeEnabled());
+    fireEvent.click(all);
+    fireEvent.click(button('Accept all'));
+    await waitFor(() => expect(actions().acceptAll.mutateAsync).toHaveBeenCalledTimes(1));
+    expect(actions().acceptAll.mutateAsync).toHaveBeenCalledWith({
+      id: 'd1',
+      readConfirmed: true,
+      items: expect.arrayContaining([
+        { index: 0, print: 'print-1' },
+        { index: 1, print: 'print-t' },
+      ]) as unknown,
+    });
+    const [[sent]] = actions().acceptAll.mutateAsync.mock.calls as [[{ items: unknown[] }]];
+    expect(sent.items).toHaveLength(2);
+    rerender(element());
+    expect(screen.queryByRole('checkbox')).toBeNull();
+  });
+
+  it('a published version (T196): another print unticks both boxes; a proposal being re-read is closed', () => {
+    const published = () => (
+      <AnalysisWrite
+        versionId="v1"
+        lang="en"
+        published
+        onBlocksWritten={onBlocksWritten}
+        core={coreState}
+        saving={false}
+      />
+    );
+    const { rerender } = render(published());
+    const boxes = () => screen.getAllByRole('checkbox');
+    boxes().forEach((box) => fireEvent.click(box));
+    boxes().forEach((box) => expect(box).toBeChecked());
+    hooks.proposals = { 0: value({ text: 'Another idea', print: 'print-2' }) };
+    rerender(published());
+    boxes().forEach((box) => expect(box).not.toBeChecked());
+    boxes().forEach((box) => fireEvent.click(box));
+    hooks.fetching = [0];
+    rerender(published());
+    expect(button('Accept')).toBeDisabled();
+    expect(button('Accept all')).toBeDisabled();
+  });
+
+  it.each(['AUTO_TEXT_READ_REQUIRED', 'AUTO_TEXT_NOT_READ'])(
+    'Accept all stopped by %s names the skipped blocks (T196)',
+    async (code) => {
+      actions().acceptAll.mutateAsync.mockRejectedValueOnce(
+        new ApiError({
+          statusCode: 409,
+          message: 'conflict',
+          data: { code, skipped: [{ index: 0, code: 'ANALYSIS_PROPOSAL_CHANGED' }] } as never,
+        })
+      );
+      view();
+      fireEvent.click(button('Accept all'));
+      expect(await screen.findByText(/proposal changed/i)).toBeInTheDocument();
+    }
+  );
 
   it('the read mark of this tab asks for the analysis_write kind of this version (T184)', () => {
     hooks.readMark.length = 0;
@@ -1034,7 +1128,7 @@ describe('AnalysisWrite (F07-3a)', () => {
     ).toBeInTheDocument();
     expect(within(list).getByText('Symbols: the block is being regenerated.')).toBeInTheDocument();
     expect(actions().acceptAll.mutateAsync).toHaveBeenCalledTimes(1);
-    expect(actions().acceptAll.mutateAsync).toHaveBeenCalledWith('d1');
+    expect(actions().acceptAll.mutateAsync).toHaveBeenCalledWith({ id: 'd1' });
     expect(onBlocksWritten).toHaveBeenCalledTimes(1);
   });
 

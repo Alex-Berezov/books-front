@@ -7,6 +7,7 @@
 
 import { httpGetAuth, httpPostAuth } from '@/lib/http-client';
 import type {
+  AcceptAllItemsRequest,
   AcceptSummaryItemRequest,
   ContentDraftAcceptAll,
   ContentDraftProposal,
@@ -46,13 +47,18 @@ export const acceptContentDraftItem = async (
     data
   );
 
-/** «Accept» блока анализа или мира: `expectedPrint` — отпечаток показанного предложения (другое — 409). */
+/** «Accept» блока анализа или мира: `expectedPrint` — отпечаток показанного предложения
+ * (другое — 409); `readConfirmed` — редактор прочитал текст (опубликованная версия, анализ, T196). */
 export const acceptContentDraftBlock = async (
   id: string,
   index: number,
-  expectedPrint?: string
+  expectedPrint?: string,
+  readConfirmed?: boolean
 ): Promise<ContentDraftRun> =>
-  acceptContentDraftItem(id, index, expectedPrint ? { expectedPrint } : {});
+  acceptContentDraftItem(id, index, {
+    ...(expectedPrint ? { expectedPrint } : {}),
+    ...(readConfirmed ? { readConfirmed } : {}),
+  });
 
 /** «Discard» предложения: поле или блок не трогается. */
 export const discardContentDraftItem = async (
@@ -72,8 +78,11 @@ export const discardContentDraftRun = async (id: string): Promise<ContentDraftDi
   );
 
 /** «Accept all»: предложения по одному; отказавшие по себе — в `skipped` (анализ, мир). */
-export const acceptAllContentDraftItems = async (id: string): Promise<ContentDraftAcceptAll> =>
+export const acceptAllContentDraftItems = async (
+  id: string,
+  data: AcceptAllItemsRequest = {}
+): Promise<ContentDraftAcceptAll> =>
   httpPostAuth<ContentDraftAcceptAll>(
     `/admin/content-drafts/${encodeURIComponent(id)}/accept-all`,
-    {}
+    data
   );

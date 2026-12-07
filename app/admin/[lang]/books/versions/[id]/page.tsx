@@ -109,6 +109,7 @@ const EditBookVersionPage: FC = () => {
   }
 
   const FORM_ID = 'book-version-form';
+  const isPublished = version.status === 'published';
 
   return (
     <div className={styles.pageContainer}>
@@ -233,9 +234,22 @@ const EditBookVersionPage: FC = () => {
             }
             rightsContent={<RightsTab versionId={versionId} bookId={version.bookId} lang={lang} />}
             readContent={<ReadContentTab versionId={versionId} />}
-            summaryContent={<SummaryTab versionId={versionId} isAdmin={isAdmin} lang={lang} />}
+            summaryContent={
+              <SummaryTab
+                versionId={versionId}
+                isAdmin={isAdmin}
+                lang={lang}
+                published={isPublished}
+              />
+            }
             analysisContent={
-              <AnalysisTab versionId={versionId} version={version} isAdmin={isAdmin} lang={lang} />
+              <AnalysisTab
+                versionId={versionId}
+                version={version}
+                isAdmin={isAdmin}
+                lang={lang}
+                published={isPublished}
+              />
             }
             worldContent={
               <WorldTab

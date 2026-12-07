@@ -6,6 +6,7 @@ import {
   AutoTextReadMark,
   SeoCoverageSummary,
   showsSeoCoverage,
+  useReadConfirm,
   WriteRunPanel,
 } from '@/components/admin/books/ContentDraft';
 import type { SupportedLang } from '@/lib/i18n/lang';
@@ -33,6 +34,8 @@ import draftStyles from '@/components/admin/books/ContentDraft/ContentDraft.modu
 export interface SummaryWriteProps {
   versionId: string;
   lang: SupportedLang;
+  /** Версия опубликована: принятый текст сразу на сайте — «Accept» только с «прочитано» (T196). */
+  published?: boolean;
   /** Ход записал полный или «Очень кратко»: форма вкладки берёт эти поля с сервера. */
   onFieldsWritten: (fields: SummaryWriteField[]) => void;
 }
@@ -42,7 +45,12 @@ export interface SummaryWriteProps {
  * ход фоном («Writing: sections N of M», пауза с причиной и «Continue», отказ с причиной),
  * «Discard run» на паузе и после отказа, тексты хода с отметками проверки, «Accept all».
  */
-export const SummaryWrite: FC<SummaryWriteProps> = ({ versionId, lang, onFieldsWritten }) => {
+export const SummaryWrite: FC<SummaryWriteProps> = ({
+  versionId,
+  lang,
+  published = false,
+  onFieldsWritten,
+}) => {
   const { data, isError, refetch } = useSummaryWrite(versionId, true);
   const actions = useSummaryWriteActions(versionId);
   // Отказ «Accept all» — со своим ходом: у нового хода или после «Accept» и «Discard run» его нет.
@@ -58,6 +66,8 @@ export const SummaryWrite: FC<SummaryWriteProps> = ({ versionId, lang, onFieldsW
   const items = run ? sortItems(run.items) : [];
   // «Accept all» берёт предложения и ждущие разделы; перегенерируемые сервер пропускает.
   const acceptable = items.filter((i) => isPending(i) && !i.regenerating);
+  const shown = acceptable.map(({ index, print }) => ({ index, print }));
+  const readAll = useReadConfirm(JSON.stringify(shown));
   const waitsFor = ready ? fullWaitsFor(items) : null;
   const allFailure = acceptAllError && acceptAllError.runId === run?.id ? acceptAllError : null;
 
@@ -71,7 +81,10 @@ export const SummaryWrite: FC<SummaryWriteProps> = ({ versionId, lang, onFieldsW
     };
     setAcceptAllError(null);
     try {
-      await actions.acceptAll.mutateAsync(run.id);
+      await actions.acceptAll.mutateAsync({
+        id: run.id,
+        ...(published ? { readConfirmed: readAll.checked, items: shown } : {}),
+      });
       reload(before);
     } catch (error) {
       setAcceptAllError({ runId: run.id, error, items: run.items });
@@ -107,6 +120,7 @@ export const SummaryWrite: FC<SummaryWriteProps> = ({ versionId, lang, onFieldsW
         versionId={versionId}
         lang={lang}
         kind="summary_write"
+        published={published}
         run={data === undefined ? undefined : run}
       />
 
@@ -126,6 +140,7 @@ export const SummaryWrite: FC<SummaryWriteProps> = ({ versionId, lang, onFieldsW
           run={run}
           pending={actions.acceptAll.isPending}
           disabled={isError || acceptable.length === 0}
+          readConfirm={published ? readAll : null}
           error={allFailure?.error ?? null}
           itemsAtFailure={allFailure?.items ?? run.items}
           onAcceptAll={() => void acceptAll()}
@@ -141,6 +156,7 @@ export const SummaryWrite: FC<SummaryWriteProps> = ({ versionId, lang, onFieldsW
               lang={lang}
               item={item}
               ready={ready}
+              published={published}
               disabled={actions.acceptAll.isPending || isError}
               blockedBy={blockingSectionOf(run.items, item)}
               actions={actions}

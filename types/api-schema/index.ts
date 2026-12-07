@@ -699,6 +699,7 @@ export type {
 
 // Summary run «Write Summary» (F06-2, F06-3), admin only
 export type {
+  AcceptAllItemsRequest,
   AcceptSummaryItemRequest,
   RegenerateSummaryItemRequest,
   SummaryAcceptAllStopBody,

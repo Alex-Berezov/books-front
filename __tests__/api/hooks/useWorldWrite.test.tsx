@@ -158,7 +158,7 @@ describe('useWorldWriteActions', () => {
     expect(client.getQueryState(worldWriteKeys.proposal('d1', 4))?.isInvalidated).toBe(true);
     expect(client.getQueryState(worldWriteKeys.proposal('d2', 1))?.isInvalidated).toBe(false);
     client.setQueryData(worldWriteKeys.proposal('d1', 1), { text: 'a2' });
-    await act(() => result.current.acceptAll.mutateAsync('d1'));
+    await act(() => result.current.acceptAll.mutateAsync({ id: 'd1' }));
     expect(client.getQueryState(worldWriteKeys.proposal('d1', 1))?.isInvalidated).toBe(true);
   });
 
@@ -184,7 +184,7 @@ describe('useWorldWriteActions', () => {
     expect(api.regenerateWorldItem).toHaveBeenCalledTimes(1);
     for (const write of [
       () => result.current.accept.mutateAsync({ id: 'd1', index: 2 }),
-      () => result.current.acceptAll.mutateAsync('d1'),
+      () => result.current.acceptAll.mutateAsync({ id: 'd1' }),
     ]) {
       client.setQueryData(bookWorldQueryKeys.list('v1'), { entities: [] });
       client.setQueryData(bookWorldQueryKeys.entity('v1', 'anna'), { entity: {} });
@@ -215,7 +215,7 @@ describe('useWorldWriteActions', () => {
     expect(stale(seoCoreQueryKeys.core('v1'))).toBe(false);
     for (const write of [
       () => result.current.accept.mutateAsync({ id: 'd1', index: 2 }),
-      () => result.current.acceptAll.mutateAsync('d1'),
+      () => result.current.acceptAll.mutateAsync({ id: 'd1' }),
     ]) {
       client.setQueryData(seoCoreQueryKeys.core('v1'), { sections: [] });
       await act(write);
@@ -237,7 +237,7 @@ describe('useWorldWriteActions', () => {
         .catch(() => undefined)
     );
     await act(() => result.current.discardItem.mutateAsync({ id: 'd1', index: 1 }));
-    await act(() => result.current.acceptAll.mutateAsync('d1'));
+    await act(() => result.current.acceptAll.mutateAsync({ id: 'd1' }));
     await act(() => result.current.discardRun.mutateAsync('d1'));
     expect(api.acceptWorldItem).toHaveBeenCalledTimes(1);
     expect(api.acceptWorldItem).toHaveBeenCalledWith('d1', 2, 'print-2');

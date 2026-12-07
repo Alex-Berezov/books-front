@@ -19,13 +19,19 @@ import {
   regenerateSummaryItem,
   startSummaryWrite,
 } from '@/api/endpoints/admin/summary-write';
-import type { BookSummarySectionList, SummaryWrite, SummaryWriteState } from '@/types/api-schema';
+import type {
+  AcceptSummaryItemRequest,
+  BookSummarySectionList,
+  SummaryWrite,
+  SummaryWriteState,
+} from '@/types/api-schema';
 import {
   CONTENT_DRAFT_LOCAL_CODES,
   DRAFT_RUN_REFETCH_MS,
   draftRunRefetchInterval,
   summaryWriteKeys,
 } from './draftKeys';
+import { autoTextReadKeys } from './useAutoTextRead';
 import { summaryKeys } from './useBookSummary';
 import { useContentDraftActions } from './useContentDraftActions';
 import { invalidateSeoCore } from './useSeoCore';
@@ -85,18 +91,24 @@ export const useSummaryWriteActions = (versionId: string) => {
       invalidateSeoCore(queryClient, versionId),
     ]);
   }, [queryClient, versionId]);
-  const actions = useContentDraftActions<SummaryWrite, { confirmChapterChange?: boolean }>({
+  const actions = useContentDraftActions<SummaryWrite, AcceptSummaryItemRequest>({
     versionId,
     latestKey: summaryWriteKeys.latest(versionId),
     start: (data) => startSummaryWrite(versionId, data),
     regenerate: ({ id, index, remark }) =>
       regenerateSummaryItem(id, index, remark ? { remark } : {}),
-    accept: ({ id, index, confirmChapterChange }) =>
-      acceptSummaryItem(id, index, confirmChapterChange ? { confirmChapterChange } : {}),
+    accept: ({ id, index, ...data }) => acceptSummaryItem(id, index, data),
     discardItem: ({ id, index }) => discardSummaryItem(id, index),
     discardRun: (id) => discardSummaryWriteRun(id),
-    acceptAll: (id) => acceptAllSummaryItems(id),
-    afterWrite: () => refreshFields(),
+    acceptAll: (id, data) => acceptAllSummaryItems(id, data),
+    // Отказ «Accept» из-за снятой отметки ход не меняет: сама она не перечиталась бы (T196).
+    afterWrite: () =>
+      Promise.all([
+        refreshFields(),
+        queryClient.invalidateQueries({
+          queryKey: autoTextReadKeys.state(versionId, 'summary_write'),
+        }),
+      ]),
   });
   return {
     ...actions,

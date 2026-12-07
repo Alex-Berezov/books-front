@@ -5,7 +5,9 @@ import {
   DraftItemCard,
   ItemCheck,
   useDraftItemAction,
+  useReadConfirm,
 } from '@/components/admin/books/ContentDraft';
+import { refusalCode } from '@/components/admin/books/ContentDraft/contentDraft.utils';
 import { ConfirmDialog } from '@/components/admin/shared';
 import type { SummaryWriteActions } from '@/api/hooks';
 import type { SupportedLang } from '@/lib/i18n/lang';
@@ -29,6 +31,8 @@ export interface SummaryWriteItemCardProps {
   item: SummaryWriteItem;
   /** Ход готов: тексты можно принимать, отбрасывать и перегенерировать (иначе сервер ответит 409). */
   ready: boolean;
+  /** Версия опубликована: «Accept» — только с отметкой «прочитано» (T196). */
+  published: boolean;
   /** Действия закрыты: идёт «Accept all» или ход не перечитывается. */
   disabled: boolean;
   /** Раздел, которого ждёт раздел `waiting` (первый перед ним без текста). */
@@ -40,6 +44,9 @@ export interface SummaryWriteItemCardProps {
   onDecided: () => void;
 }
 
+/** Отказы, которые не снимает перечитанный ход (T196). */
+const HELD_REFUSALS = ['SUMMARY_PROPOSAL_CHANGED', 'AUTO_TEXT_READ_REQUIRED', 'AUTO_TEXT_NOT_READ'];
+
 /**
  * Текст хода «Write Summary» (F06 `product.md` §4-§5): отметка проверки, судьба текста,
  * предложение с «Accept» / «Discard», «Regenerate» с замечанием. 409 «Accept» разбирается
@@ -50,6 +57,7 @@ export const SummaryWriteItemCard: FC<SummaryWriteItemCardProps> = ({
   lang,
   item,
   ready,
+  published,
   disabled,
   blockedBy,
   actions,
@@ -57,7 +65,15 @@ export const SummaryWriteItemCard: FC<SummaryWriteItemCardProps> = ({
   onDecided,
 }) => {
   // Отказ — к тому тексту, на который ответил: новый текст или его судьба отказ снимают.
-  const { busy, error, act: run } = useDraftItemAction(`${item.outcome}|${item.html}`);
+  const { busy, error: failure, act } = useDraftItemAction(`${item.outcome}|${item.html}`);
+  // Отказы T196 приходят уже к другому тексту или судьбе (ход перечитан): держатся до следующего действия.
+  const [heldRefusal, setHeldRefusal] = useState<unknown>(null);
+  const run: typeof act = (action, onError) => {
+    setHeldRefusal(null);
+    return act(action, onError);
+  };
+  const error = failure ?? (isPending(item) ? heldRefusal : null);
+  const readConfirm = useReadConfirm(item.print);
   const [chapterChange, setChapterChange] = useState<SummaryChapterChangeBody | null>(null);
 
   const id = `summary-write-item-${item.index}`;
@@ -70,11 +86,20 @@ export const SummaryWriteItemCard: FC<SummaryWriteItemCardProps> = ({
 
   const accept = async (confirm: boolean) => {
     const ok = await run(
-      () => actions.accept.mutateAsync(confirm ? { ...vars, confirmChapterChange: true } : vars),
+      () =>
+        actions.accept.mutateAsync({
+          ...vars,
+          ...(confirm ? { confirmChapterChange: true } : {}),
+          ...(published ? { expectedPrint: item.print, readConfirmed: readConfirm.checked } : {}),
+        }),
       (e) => {
         const body = chapterChangeOf(e);
         if (body && !confirm) {
           setChapterChange(body);
+          return true;
+        }
+        if (HELD_REFUSALS.includes(refusalCode(e) ?? '')) {
+          setHeldRefusal(e);
           return true;
         }
         // Сервер мог записать (сеть, 5xx) или поле изменили: форма берёт его, правку не затирая.
@@ -110,6 +135,7 @@ export const SummaryWriteItemCard: FC<SummaryWriteItemCardProps> = ({
       resume={actions.resume}
       refusalText={refusalText}
       pending={isPending(item)}
+      readConfirm={published ? readConfirm : null}
       onAccept={() => void accept(false)}
       onDiscard={() => void discard()}
       regenerate={{

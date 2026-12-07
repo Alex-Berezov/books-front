@@ -66,6 +66,14 @@ describe('admin summary run endpoints', () => {
     ]);
   });
 
+  it('a published version: Accept and Accept all carry readConfirmed and the shown prints (T196)', async () => {
+    const one = { expectedPrint: 'print-0', readConfirmed: true };
+    const all = { readConfirmed: true, items: [{ index: 0, print: 'print-0' }] };
+    await acceptSummaryItem('d1', 0, one);
+    await acceptAllSummaryItems('d1', all);
+    expect(seen.map(({ body }) => body)).toEqual([one, all]);
+  });
+
   it('item actions go to items/:index with their bodies; the run is discarded by discard-run', async () => {
     await regenerateSummaryItem('d1', 3, { remark: 'Less detail' });
     await regenerateSummaryItem('d1', 3, {});

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import EditBookVersionPage from '@/app/admin/[lang]/books/versions/[id]/page';
@@ -48,7 +49,9 @@ vi.mock('@/api/hooks', () => ({
 
 // The edit page: its data hook and the heavy panels are stubbed, the header with
 // the Preview button is rendered for real.
-const editedVersion = { type: 'text' };
+const editedVersion = { type: 'text', status: 'draft' };
+/** `published`, с которым страница отдала вкладки Summary и Analysis (T196). */
+const tabPublished: Record<string, unknown> = {};
 
 vi.mock('@/app/admin/[lang]/books/versions/[id]/useBookVersionLogic', () => ({
   useBookVersionLogic: () => ({
@@ -58,7 +61,7 @@ vi.mock('@/app/admin/[lang]/books/versions/[id]/useBookVersionLogic', () => ({
       title: 'Гамлет',
       author: 'Шекспир',
       language: 'es',
-      status: 'draft',
+      status: editedVersion.status,
       type: editedVersion.type,
       categories: [],
       tags: [],
@@ -82,10 +85,19 @@ vi.mock('@/app/admin/[lang]/books/versions/[id]/useBookVersionLogic', () => ({
 
 vi.mock('@/components/admin/books', () => {
   const Stub = () => null;
+  const tab = (name: string) => (props: { published?: boolean }) => {
+    tabPublished[name] = props.published;
+    return null;
+  };
   return {
     BookForm: Stub,
     BookVersionSwitcher: Stub,
-    BookVersionTabs: Stub,
+    BookVersionTabs: (props: { summaryContent: ReactNode; analysisContent: ReactNode }) => (
+      <>
+        {props.summaryContent}
+        {props.analysisContent}
+      </>
+    ),
     CategoriesPanel: Stub,
     ListenContentTab: Stub,
     PublishPanel: Stub,
@@ -93,8 +105,8 @@ vi.mock('@/components/admin/books', () => {
     RightsContentHashPanel: Stub,
     RightsOverridePanel: Stub,
     RightsTab: Stub,
-    SummaryTab: Stub,
-    AnalysisTab: Stub,
+    SummaryTab: tab('summary'),
+    AnalysisTab: tab('analysis'),
     TagsPanel: Stub,
     ImportModal: Stub,
   };
@@ -526,6 +538,21 @@ describe('Перевод книги на странице версии (F05-7; �
     render(<EditBookVersionPage />);
 
     expect(screen.queryByRole('button', { name: 'Translation' })).not.toBeInTheDocument();
+  });
+});
+
+describe('Вкладки Summary и Analysis знают, что версия опубликована (T196)', () => {
+  afterEach(() => {
+    editedVersion.status = 'draft';
+  });
+
+  it.each([
+    ['published', true],
+    ['draft', false],
+  ])('статус %s', (status, published) => {
+    editedVersion.status = status;
+    render(<EditBookVersionPage />);
+    expect(tabPublished).toEqual({ summary: published, analysis: published });
   });
 });
 

@@ -86,6 +86,8 @@ export interface SummaryWriteItem {
   readerChapter: number | null;
   /** Rich HTML; пусто, когда текста нет. */
   html: string;
+  /** Отпечаток текста: на опубликованной версии «Accept» и «Accept all» отдают его (T196). */
+  print: string;
   /** 2 — текст единственной переделки. */
   attempt: number;
   verdict: SummaryWriteVerdict;
@@ -156,8 +158,19 @@ export interface RegenerateSummaryItemRequest {
 export interface AcceptSummaryItemRequest {
   /** Редактор подтвердил, что раздел переходит на другие главы читалки. */
   confirmChapterChange?: boolean;
-  /** Только ход анализа: отпечаток показанного предложения (`print`). */
+  /** Отпечаток показанного предложения (`print`); другое предложение — 409. */
   expectedPrint?: string;
+  /** Редактор прочитал текст: на опубликованной версии без него и отпечатка — 409 (T196). */
+  readConfirmed?: boolean;
+}
+
+/**
+ * Тело `POST /admin/content-drafts/:id/accept-all`: пустое — все предложения; опубликованная версия
+ * принимает только показанные (`items`) и только с `readConfirmed` (T196).
+ */
+export interface AcceptAllItemsRequest {
+  readConfirmed?: boolean;
+  items?: { index: number; print: string }[];
 }
 
 /** Охват раздела главами читалки; `null` — не выводится. */
