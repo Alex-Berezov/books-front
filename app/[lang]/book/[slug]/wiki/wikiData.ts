@@ -1,11 +1,13 @@
 import { cache } from 'react';
 import { notFound } from 'next/navigation';
 import { getPublicBookWorld, getPublicBookWorldEntity } from '@/api/endpoints/public';
-import { getPublicAudioChaptersForPage } from '@/api/endpoints/public-audio';
+import { getServerAudioChaptersPage } from '@/api/endpoints/public-audio';
 import { isRightsBlockedError } from '@/lib/errors';
 import { versionHasAnalysis } from '@/lib/seo/analysis-path';
 import { isWorldEntityKey, pickWorldPageVersion } from '@/lib/seo/book-world';
-import { handleContentFailure } from '@/lib/utils/content-failure';
+import { noteDegraded } from '@/lib/seo/degraded';
+import { fetchAllPages } from '@/lib/sitemap/utils';
+import { handleContentFailure, isNotFoundError } from '@/lib/utils/content-failure';
 import { logError } from '@/lib/utils/log-error';
 import type { BookOverview, BookWorldEntitySummary, VersionPreview } from '@/types/api-schema';
 import { getCachedBookAnalysis } from '../analysis/analysisData';
@@ -28,17 +30,39 @@ export const getCachedBookWorldEntity = cache((versionId: string, key: string) =
 
 /**
  * Номера аудиоглав версии: «Слушать» у сцены ставится только на главу с тем же номером, которая есть
- * (`batches.md` F08-3, решение арбитра Q6). Только первая страница по `AUDIO_CHAPTERS_PAGE_LIMIT` - ровно столько глав грузит плеер, дальше ссылка вела бы туда, куда он не откроет; страна «неизвестна» - ответ ложится
- * в общий кэш. Отказ ручки - аудио не подтверждено, ссылок нет: страница от этого не ломается (блок
- * деградирует по частям), но отказ виден в журнале.
+ * (`batches.md` F08-3, решение арбитра Q6). Обходятся все страницы списка (`LEGACY-504`). Номера
+ * копятся по ходу: ссылке нужна существующая глава, а не полный список, поэтому отказ страницы или
+ * расхождение `total` у страниц разного возраста в кэше собранных ссылок не снимает (решение арбитра
+ * 08.12.2026 `T198`). Отказ виден в журнале; отказ первой страницы - ссылок нет, страница остаётся.
  */
-export const getCachedAudioChapterNumbers = cache(async (audioVersionId: string) => {
-  const items = await getPublicAudioChaptersForPage(audioVersionId).catch((error: unknown) => {
-    logError('Error loading audio chapters for book world scenes:', error);
-    return null;
-  });
-  return new Set((items ?? []).map((c) => c.number));
-});
+export const getCachedAudioChapterNumbers = cache(
+  async (audioVersionId: string, lang: string, slug: string) => {
+    const numbers = new Set<number>();
+    await fetchAllPages(
+      async (page) => {
+        const response = await getServerAudioChaptersPage(audioVersionId, page);
+        response.items?.forEach((chapter) => numbers.add(chapter.number));
+        return response;
+      },
+      'book world audio chapters',
+      undefined,
+      { retry: false }
+    ).catch((error: unknown) => {
+      logError('Error loading audio chapters for book world scenes:', error);
+      // Снятая версия и блок по правам - не сбой: ссылок нет законно.
+      if (isNotFoundError(error) || isRightsBlockedError(error)) return;
+      // `logError` на проде молчит, а частичный набор допустим только при видимом отказе.
+      noteDegraded({
+        surface: 'book-world',
+        reason: 'count-unreadable',
+        lang,
+        slug,
+        outcome: 'dropped-block',
+      });
+    });
+    return numbers;
+  }
+);
 
 /**
  * Анализ версии для запасных имён, карты отношений и якоря «Анализ: темы»; запрос - только когда
@@ -130,7 +154,7 @@ export async function loadWorldEntityOrNotFound(
       return null;
     }),
     analysisOf(version),
-    audioVersionId ? getCachedAudioChapterNumbers(audioVersionId) : new Set<number>(),
+    audioVersionId ? getCachedAudioChapterNumbers(audioVersionId, lang, slug) : new Set<number>(),
   ]);
   if (
     !detail ||

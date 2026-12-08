@@ -4,34 +4,33 @@
 
 import { useMutation, useQuery, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import {
-  getPublicAudioChapters,
+  getAllPublicAudioChapters,
   recordView,
   updateAudioProgress,
 } from '@/api/endpoints/public-audio';
 import type {
-  AudioChaptersListResponse,
-  GetAudioChaptersParams,
+  AudioChapter,
   RecordViewRequest,
   UpdateAudioProgressRequest,
 } from '@/types/api-schema';
 
 export const publicAudioKeys = {
   all: ['public-audio'] as const,
-  list: (bookVersionId: string, params?: GetAudioChaptersParams) =>
-    [...publicAudioKeys.all, 'list', bookVersionId, params ?? {}] as const,
+  list: (bookVersionId: string) => [...publicAudioKeys.all, 'list', bookVersionId] as const,
 };
 
 /**
- * Public list of audio chapters for a published version.
+ * Public list of ALL audio chapters of a published version (every page is walked, `LEGACY-504`).
  */
 export const usePublicAudioChapters = (
   bookVersionId: string,
-  params?: GetAudioChaptersParams,
-  options?: Omit<UseQueryOptions<AudioChaptersListResponse>, 'queryKey' | 'queryFn'>
+  options?: Omit<UseQueryOptions<{ items: AudioChapter[] }>, 'queryKey' | 'queryFn'>
 ) => {
   return useQuery({
-    queryKey: publicAudioKeys.list(bookVersionId, params),
-    queryFn: () => getPublicAudioChapters(bookVersionId, params),
+    queryKey: publicAudioKeys.list(bookVersionId),
+    queryFn: async ({ signal }) => ({
+      items: await getAllPublicAudioChapters(bookVersionId, signal),
+    }),
     staleTime: 5 * 60 * 1000,
     enabled: Boolean(bookVersionId),
     ...options,

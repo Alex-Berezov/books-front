@@ -250,6 +250,11 @@ async function fetchPageWithRetry<T>(
   }
 }
 
+export interface FetchAllPagesOptions {
+  /** Повторять ли упавшую страницу один раз (по умолчанию да). */
+  retry?: boolean;
+}
+
 /**
  * Собирает **все** страницы выдачи и проверяет, что собрала их полностью.
  *
@@ -257,13 +262,19 @@ async function fetchPageWithRetry<T>(
  * молча теряли всё, что за тысячу не поместилось. Детектор страницы такую
  * потерю не видит: страница-то полная. Единственный честный ответ — забрать
  * остальные страницы, а не гадать (`LEGACY-098`).
+ *
+ * `retry: false` выключает повтор упавшей страницы: для вызова, над которым уже стоит
+ * свой повтор (react-query), и для рендера серверного компонента, где Next склеивает
+ * одинаковые GET и повтор до сети не доходит (решение арбитра 08.12.2026 `T198`).
  */
 export async function fetchAllPages<T>(
   fetchPage: (page: number) => Promise<PagedResponse<T>>,
   where: string,
-  maxPages = 50
+  maxPages = 50,
+  { retry = true }: FetchAllPagesOptions = {}
 ): Promise<T[]> {
-  const withRetry = (page: number) => fetchPageWithRetry(fetchPage, page);
+  const withRetry = (page: number) =>
+    retry ? fetchPageWithRetry(fetchPage, page) : fetchPage(page);
 
   const { items, total, pagination } = readCompletePage(await withRetry(1), `${where} p1`);
   const limit = pagination.limit ?? items.length;
@@ -282,6 +293,34 @@ export async function fetchAllPages<T>(
   }
 
   return items;
+}
+
+/**
+ * `fetchAllPages` для списка, который правят во время обхода: вставка сдвигает смещения
+ * и может повторить строку на следующей странице. Строки дедуплицируются по `id`, а полнота
+ * сверяется заново по уникальным - иначе повтор скрыл бы пропавшую строку (`LEGACY-441`).
+ */
+export async function fetchAllUniquePages<T extends { id: string }>(
+  fetchPage: (page: number) => Promise<PagedResponse<T>>,
+  where: string,
+  options?: FetchAllPagesOptions
+): Promise<T[]> {
+  let total = 0;
+  const items = await fetchAllPages(
+    async (page) => {
+      const response = await fetchPage(page);
+      if (page === 1) total = response.pagination?.total ?? 0;
+      return response;
+    },
+    where,
+    undefined,
+    options
+  );
+  const unique = [...new Map(items.map((item) => [item.id, item])).values()];
+  if (unique.length < total) {
+    throw new Error(`${where}: уникальных строк ${unique.length} из ${total} — обход неполон`);
+  }
+  return unique;
 }
 
 /**

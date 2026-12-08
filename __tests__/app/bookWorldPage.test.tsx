@@ -1,5 +1,6 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getCachedAudioChapterNumbers } from '@/app/[lang]/book/[slug]/wiki/wikiData';
 import { quoteCardClassName } from '@/components/common/QuotesBlock/QuotesBlock';
 import { ApiError } from '@/types/api';
 import type { BookWorldAlternate } from '@/types/api-schema';
@@ -25,7 +26,7 @@ const mocks = vi.hoisted(() => ({
   getPublicBookWorld: vi.fn(),
   getPublicBookWorldEntity: vi.fn(),
   getPublicBookAnalysis: vi.fn(),
-  getPublicAudioChapters: vi.fn(),
+  getServerAudioChaptersPage: vi.fn(),
   resolveSeo: vi.fn(),
   resolveRetiredSlug: vi.fn(),
   noteDegraded: vi.fn(),
@@ -55,7 +56,7 @@ vi.mock('@/api/endpoints/public', async () => {
 });
 
 vi.mock('@/api/endpoints/public-audio', () => ({
-  getPublicAudioChaptersForPage: mocks.getPublicAudioChapters,
+  getServerAudioChaptersPage: mocks.getServerAudioChaptersPage,
 }));
 
 vi.mock('@/lib/seo/retired-slug', () => ({ resolveRetiredSlug: mocks.resolveRetiredSlug }));
@@ -308,8 +309,81 @@ beforeEach(() => {
   mocks.getPublicBookWorld.mockResolvedValue(LIST);
   mocks.getPublicBookWorldEntity.mockResolvedValue(entityResponse(ENTITY_FULL));
   mocks.getPublicBookAnalysis.mockResolvedValue(ANALYSIS);
-  mocks.getPublicAudioChapters.mockResolvedValue([{ number: 1 }]);
+  mocks.getServerAudioChaptersPage.mockResolvedValue(audioPage(1, 1, 1));
   mocks.resolveSeo.mockResolvedValue({ meta: { robots: 'index, follow' } });
+});
+
+/** Страница списка аудиоглав: главы `from`..`to` при заявленном `total`. */
+function audioPage(from: number, to: number, total: number, page = 1) {
+  return {
+    items: Array.from({ length: to - from + 1 }, (_, i) => ({ number: from + i })),
+    pagination: { total, page, limit: 100 },
+  };
+}
+
+describe('номера аудиоглав для «Слушать» (LEGACY-504)', () => {
+  /** Отказ виден на проде: `logError` там молчит, строку пишет `noteDegraded`. */
+  const expectDegraded = () =>
+    expect(mocks.noteDegraded.mock.calls).toEqual([
+      [
+        {
+          surface: 'book-world',
+          reason: 'count-unreadable',
+          lang: 'en',
+          slug: 'world-book',
+          outcome: 'dropped-block',
+        },
+      ],
+    ]);
+
+  it('обходит все страницы: глава 101 и дальше есть', async () => {
+    mocks.getServerAudioChaptersPage
+      .mockResolvedValueOnce(audioPage(1, 100, 102))
+      .mockResolvedValueOnce(audioPage(101, 102, 102, 2));
+    const numbers = await getCachedAudioChapterNumbers('audio-all', 'en', 'world-book');
+    expect(numbers.size).toBe(102);
+    expect(numbers.has(102)).toBe(true);
+    expect(mocks.noteDegraded).not.toHaveBeenCalled();
+  });
+
+  it('отказ страницы 2 оставляет собранные номера, пишется в журнал и не повторяется', async () => {
+    mocks.getServerAudioChaptersPage
+      .mockResolvedValueOnce(audioPage(1, 100, 102))
+      .mockRejectedValue(new ApiError({ statusCode: 503, message: 'x' }));
+    const numbers = await getCachedAudioChapterNumbers('audio-p2', 'en', 'world-book');
+    expect(numbers.size).toBe(100);
+    expectDegraded();
+    expect(mocks.getServerAudioChaptersPage).toHaveBeenCalledTimes(2);
+  });
+
+  it('total первой страницы старше второй: собранные номера остаются', async () => {
+    mocks.getServerAudioChaptersPage
+      .mockResolvedValueOnce(audioPage(1, 100, 150))
+      .mockResolvedValueOnce(audioPage(101, 149, 149, 2));
+    const numbers = await getCachedAudioChapterNumbers('audio-stale', 'en', 'world-book');
+    expect(numbers.size).toBe(149);
+    expectDegraded();
+  });
+
+  it.each([451, 404])(
+    '%i - законное закрытие: набор пуст, сбой не считается',
+    async (statusCode) => {
+      mocks.getServerAudioChaptersPage.mockRejectedValue(
+        new ApiError({ statusCode, message: 'x' })
+      );
+      const numbers = await getCachedAudioChapterNumbers(`audio-${statusCode}`, 'en', 'world-book');
+      expect(numbers.size).toBe(0);
+      expect(mocks.noteDegraded).not.toHaveBeenCalled();
+    }
+  );
+
+  it('отказ первой страницы - пустой набор', async () => {
+    mocks.getServerAudioChaptersPage.mockRejectedValue(
+      new ApiError({ statusCode: 500, message: 'x' })
+    );
+    expect((await getCachedAudioChapterNumbers('audio-p1', 'en', 'world-book')).size).toBe(0);
+    expectDegraded();
+  });
 });
 
 describe('общая страница мира', () => {
@@ -687,11 +761,13 @@ describe('страница героя: полный герой', () => {
         name: 'Listen',
       })
     ).toBeNull();
-    expect(mocks.getPublicAudioChapters).not.toHaveBeenCalled();
+    expect(mocks.getServerAudioChaptersPage).not.toHaveBeenCalled();
   });
 
   it('отказ ручки аудиоглав не ломает страницу: ссылок «Слушать» нет', async () => {
-    mocks.getPublicAudioChapters.mockRejectedValue(new ApiError({ statusCode: 500, message: 'x' }));
+    mocks.getServerAudioChaptersPage.mockRejectedValue(
+      new ApiError({ statusCode: 500, message: 'x' })
+    );
     const { container } = await renderEntity();
     expect(
       within(container.querySelector('#scenes') as HTMLElement).queryByRole('link', {

@@ -29,7 +29,7 @@ const mocks = vi.hoisted(() => ({
   getPublicBookWorld: vi.fn(),
   getPublicBookWorldEntity: vi.fn(),
   getPublicBookAnalysis: vi.fn(),
-  getPublicAudioChapters: vi.fn(),
+  getServerAudioChaptersPage: vi.fn(),
   resolveSeo: vi.fn(),
   resolveRetiredSlug: vi.fn(),
   beaconProps: [] as { bookVersionId: string; entityKey?: string }[],
@@ -57,7 +57,7 @@ vi.mock('@/api/endpoints/public', async () => {
 });
 
 vi.mock('@/api/endpoints/public-audio', () => ({
-  getPublicAudioChaptersForPage: mocks.getPublicAudioChapters,
+  getServerAudioChaptersPage: mocks.getServerAudioChaptersPage,
 }));
 
 // Спойлер-остров (`F08-10b`) берёт сессию и прогресс на клиенте; здесь - аноним без прогресса,
@@ -280,7 +280,10 @@ beforeEach(() => {
   mocks.getPublicBookWorld.mockResolvedValue(LIST_WITH_PAIR);
   mocks.getPublicBookWorldEntity.mockResolvedValue(entityResponse(PAIR_ENTITY));
   mocks.getPublicBookAnalysis.mockResolvedValue(null);
-  mocks.getPublicAudioChapters.mockResolvedValue([]);
+  mocks.getServerAudioChaptersPage.mockResolvedValue({
+    items: [],
+    pagination: { total: 0, page: 1, limit: 100 },
+  });
   mocks.resolveSeo.mockResolvedValue({ meta: { robots: 'index, follow' } });
 });
 

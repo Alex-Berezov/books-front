@@ -9,70 +9,72 @@ import { UNKNOWN_COUNTRY, VISITOR_COUNTRY_HEADER } from '@/lib/backend-proxy.con
 import { PUBLIC_REVALIDATE_SECONDS } from '@/lib/constants/cache';
 import { httpGet } from '@/lib/http';
 import { httpPostAuth, httpPutAuth } from '@/lib/http-client';
+import { API_MAX_PAGE_SIZE } from '@/lib/http.constants';
+import { fetchAllUniquePages, type PagedResponse } from '@/lib/sitemap/utils';
 import type {
+  AudioChapter,
   AudioChaptersListResponse,
   CreateViewResponse,
-  GetAudioChaptersParams,
   ReadingProgress,
   RecordViewRequest,
   UpdateAudioProgressRequest,
 } from '@/types/api-schema';
 
 /**
- * Сколько аудиоглав плеер берёт одним запросом - и он же наибольший `limit` ручки
- * (`audio-chapter.controller.ts`, `maximum: 100`). Плеер (`usePublicAudioChapters` без параметров)
- * грузит только эту первую страницу, поэтому ссылки «Слушать» мира книги берут тот же набор
- * (`getPublicAudioChaptersForPage`): ссылка не ведёт туда, куда плеер не откроет.
- */
-export const AUDIO_CHAPTERS_PAGE_LIMIT = 100;
-
-const audioChaptersQuery = (page: number, limit: number): string =>
-  new URLSearchParams({ page: String(page), limit: String(limit) }).toString();
-
-/**
- * Public list of audio chapters for a published book version.
+ * Одна страница публичного списка аудиоглав.
  *
- * `GET /versions/:bookVersionId/audio-chapters`. Returns 404 if the version
- * is not published. Sorted by `number ASC`.
+ * `GET /versions/:bookVersionId/audio-chapters`: 404, если версия не опубликована; порядок -
+ * `number ASC`; наибольший `limit` - 100.
  */
-export const getPublicAudioChapters = async (
+const fetchAudioChaptersPage = async (
   bookVersionId: string,
-  params: GetAudioChaptersParams = {}
-): Promise<AudioChaptersListResponse> => {
-  const { page = 1, limit = AUDIO_CHAPTERS_PAGE_LIMIT } = params;
-  // 🔴 `LEGACY-369`. Режим кэша обязателен, даже когда единственный вызывающий —
-  // клиентский хук (`api/hooks/usePublicAudio.ts`): в браузере кэша данных Next нет,
-  // и опция инертна, но стоит позвать эту функцию из серверного компонента, как
-  // умолчание Next 14 (`force-cache`, `revalidate = false`) заморозило бы список аудиоглав
-  // навсегда, а умолчание Next 15 (без кэша) гоняло бы бэкенд на каждый рендер.
-  // `cache: 'no-store'` здесь не годится — его браузер исполняет и выключил бы HTTP-кэш
-  // живому вызову. Решение арбитра 13.09.2026, вариант D.
-  return httpGet<AudioChaptersListResponse>(
-    `/versions/${bookVersionId}/audio-chapters?${audioChaptersQuery(page, limit)}`,
+  page: number,
+  options?: Pick<RequestInit, 'headers' | 'signal'>
+): Promise<PagedResponse<AudioChapter>> => {
+  const query = new URLSearchParams({ page: String(page), limit: String(API_MAX_PAGE_SIZE) });
+  // 🔴 `LEGACY-369`. Режим кэша обязателен у обоих вызовов. В браузере кэша данных Next нет,
+  // и опция инертна, но в серверном компоненте умолчание Next 14 (`force-cache`) заморозило бы
+  // список навсегда, а умолчание Next 15 (без кэша) гоняло бы бэкенд на каждый рендер.
+  // `cache: 'no-store'` здесь не годится - его браузер исполняет и выключил бы HTTP-кэш
+  // плееру. Решение арбитра 13.09.2026, вариант D.
+  const { items, ...pagination } = await httpGet<AudioChaptersListResponse>(
+    `/versions/${bookVersionId}/audio-chapters?${query.toString()}`,
     {
       next: { revalidate: PUBLIC_REVALIDATE_SECONDS },
+      ...options,
     }
   );
+  return { items, pagination };
 };
 
 /**
- * Аудиоглавы версии для серверной страницы (мир книги, «Слушать» у сцены, F08-3b) - тот же набор,
- * что открывает плеер: первая страница по `AUDIO_CHAPTERS_PAGE_LIMIT`. Ответ ложится в общий
- * ISR-кэш, поэтому страна посетителя не передаётся - «неизвестна» (`XX`), как у анализа: иначе
- * в кэш лёг бы список по стране сервера. В браузере страну ставит прокси.
+ * Все аудиоглавы версии для плеера (`LEGACY-504`): список целиком или отказ. Частичный список
+ * плееру нельзя: место слушателя в недостающей главе не нашлось бы, и сохранение прогресса
+ * перезаписало бы его. Повтор - только у react-query (`shouldRetry`): 451 и 404 не повторяются.
+ * `signal` останавливает обход, когда слушатель ушёл со страницы.
  */
-export const getPublicAudioChaptersForPage = async (
-  bookVersionId: string
-): Promise<AudioChaptersListResponse['items']> => {
-  const response = await httpGet<AudioChaptersListResponse>(
-    `/versions/${bookVersionId}/audio-chapters?${audioChaptersQuery(1, AUDIO_CHAPTERS_PAGE_LIMIT)}`,
-    {
-      next: { revalidate: PUBLIC_REVALIDATE_SECONDS },
-      headers: { [VISITOR_COUNTRY_HEADER]: UNKNOWN_COUNTRY },
-    }
+export const getAllPublicAudioChapters = (
+  bookVersionId: string,
+  signal?: AbortSignal
+): Promise<AudioChapter[]> =>
+  fetchAllUniquePages(
+    (page) => fetchAudioChaptersPage(bookVersionId, page, { signal }),
+    'public audio chapters',
+    { retry: false }
   );
-  return response.items;
-};
+
+/**
+ * Страница списка аудиоглав для серверного рендера (мир книги, «Слушать» у сцены, F08-3b).
+ * Ответ ложится в общий ISR-кэш, поэтому страна посетителя не передаётся - «неизвестна» (`XX`),
+ * как у анализа: иначе в кэш лёг бы список по стране сервера. В браузере страну ставит прокси.
+ */
+export const getServerAudioChaptersPage = (
+  bookVersionId: string,
+  page: number
+): Promise<PagedResponse<AudioChapter>> =>
+  fetchAudioChaptersPage(bookVersionId, page, {
+    headers: { [VISITOR_COUNTRY_HEADER]: UNKNOWN_COUNTRY },
+  });
 
 /**
  * Record a view. Auth is optional — anonymous views are allowed by the

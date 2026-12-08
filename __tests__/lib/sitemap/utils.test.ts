@@ -9,6 +9,7 @@ import {
   buildUrlSetXml,
   takeCompletePage,
   fetchAllPages,
+  fetchAllUniquePages,
   fetchPageWindow,
   sitemapUnavailable,
   type SitemapItem,
@@ -381,6 +382,66 @@ describe('fetchAllPages: обход всех страниц (LEGACY-098)', () =>
     const fetchPage = vi.fn(async (page: number) => pageOf([1], page, 1, 10_000));
 
     await expect(fetchAllPages(fetchPage, 'books en', 50)).rejects.toThrow(/потолок обхода/);
+  });
+
+  it('`retry: false` - упавшая страница не повторяется (T198)', async () => {
+    const fetchPage = vi.fn().mockRejectedValue(new Error('451'));
+
+    await expect(fetchAllPages(fetchPage, 'audio', undefined, { retry: false })).rejects.toThrow(
+      /451/
+    );
+    expect(fetchPage).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('fetchAllUniquePages: список, который правят во время обхода (LEGACY-441)', () => {
+  const pages = (rows: string[][], total: number) =>
+    vi.fn(async (page: number) => ({
+      items: rows[page - 1].map((id) => ({ id })),
+      pagination: { total, page, limit: 2, totalPages: rows.length },
+    }));
+
+  it('убирает строку, повторённую сдвигом страниц', async () => {
+    const rows = await fetchAllUniquePages(
+      pages(
+        [
+          ['a', 'b'],
+          ['b', 'c'],
+        ],
+        3
+      ),
+      'audio'
+    );
+
+    expect(rows.map((row) => row.id)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('повтор, скрывший пропавшую строку, - отказ', async () => {
+    await expect(
+      fetchAllUniquePages(
+        pages(
+          [
+            ['a', 'b'],
+            ['b', 'c'],
+          ],
+          4
+        ),
+        'audio'
+      )
+    ).rejects.toThrow(/уникальных строк 3 из 4/);
+  });
+
+  it('по умолчанию повторяет упавшую страницу, с `retry: false` - нет', async () => {
+    const failing = () => vi.fn().mockRejectedValue(new Error('503'));
+    const byDefault = failing();
+    const withoutRetry = failing();
+
+    await expect(fetchAllUniquePages(byDefault, 'audio')).rejects.toThrow(/503/);
+    await expect(fetchAllUniquePages(withoutRetry, 'audio', { retry: false })).rejects.toThrow(
+      /503/
+    );
+    expect(byDefault).toHaveBeenCalledTimes(2);
+    expect(withoutRetry).toHaveBeenCalledTimes(1);
   });
 });
 

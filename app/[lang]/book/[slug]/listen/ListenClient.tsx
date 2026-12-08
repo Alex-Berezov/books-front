@@ -83,7 +83,7 @@ export default function ListenClient({ params, initialBook }: Props) {
     data: chaptersData,
     isLoading: loadingChapters,
     error: chaptersError,
-  } = usePublicAudioChapters(versionId, undefined, { enabled: !!versionId });
+  } = usePublicAudioChapters(versionId, { enabled: !!versionId });
   const chapters = useMemo(() => chaptersData?.items ?? [], [chaptersData?.items]);
 
   /**

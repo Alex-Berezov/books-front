@@ -1,79 +1,15 @@
 import { http, HttpResponse } from 'msw';
 import { describe, it, expect, vi } from 'vitest';
 import {
-  getPublicAudioChapters,
-  AUDIO_CHAPTERS_PAGE_LIMIT,
-  getPublicAudioChaptersForPage,
+  getAllPublicAudioChapters,
+  getServerAudioChaptersPage,
   recordView,
 } from '@/api/endpoints/public-audio';
 import { PUBLIC_REVALIDATE_SECONDS } from '@/lib/constants/cache';
+import { ApiError } from '@/types/api';
 import { server } from '../../msw/server';
 
 describe('public audio endpoints', () => {
-  describe('getPublicAudioChapters', () => {
-    it('requests /versions/:id/audio-chapters with default pagination and returns the list response', async () => {
-      let seenUrl: string | null = null;
-      server.use(
-        http.get('http://localhost:5000/api/versions/:versionId/audio-chapters', ({ request }) => {
-          seenUrl = request.url;
-          return HttpResponse.json({
-            items: [],
-            total: 0,
-            page: 1,
-            limit: 100,
-          });
-        })
-      );
-
-      const result = await getPublicAudioChapters('ver-123');
-
-      expect(result).toEqual({ items: [], total: 0, page: 1, limit: 100 });
-      expect(seenUrl).toContain('/versions/ver-123/audio-chapters');
-      expect(seenUrl).toContain('page=1');
-      expect(seenUrl).toContain('limit=100');
-    });
-
-    /**
-     * LEGACY-369: режим кэша — часть поведения функции. Статический сторож
-     * `publicCacheMode.test.ts` читает исходник и зеленеет на любых словах
-     * `next:`/`revalidate:` в блоке вызова, значения он не сверяет; здесь проверяется,
-     * что в `httpGet` уходит именно шаг публичного чтения, а не, скажем, `revalidate: 0`.
-     * msw для этого не годится — опции Next до сервера не доезжают, поэтому мок слоя.
-     */
-    it('передаёт шаг ревалидации публичного чтения', async () => {
-      vi.resetModules();
-      const httpGet = vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, limit: 100 });
-      vi.doMock('@/lib/http', () => ({
-        httpGet,
-        buildLangPath: (l: string, p: string) => `/${l}${p}`,
-      }));
-
-      const { getPublicAudioChapters: fresh } = await import('@/api/endpoints/public-audio');
-      await fresh('ver-123');
-
-      expect(httpGet.mock.calls[0][1]).toEqual(
-        expect.objectContaining({ next: { revalidate: PUBLIC_REVALIDATE_SECONDS } })
-      );
-      vi.doUnmock('@/lib/http');
-      vi.resetModules();
-    });
-
-    it('forwards custom page/limit params', async () => {
-      let seenUrl: string | null = null;
-      server.use(
-        http.get('http://localhost:5000/api/versions/:versionId/audio-chapters', ({ request }) => {
-          seenUrl = request.url;
-          return HttpResponse.json({ items: [], total: 0, page: 2, limit: 25 });
-        })
-      );
-
-      await getPublicAudioChapters('ver-123', { page: 2, limit: 25 });
-
-      expect(seenUrl).toContain('page=2');
-      expect(seenUrl).toContain('limit=25');
-    });
-  });
-
   describe('recordView', () => {
     it('POSTs { bookVersionId, source } to /views with source="audio"', async () => {
       let seenBody: unknown = null;
@@ -91,42 +27,113 @@ describe('public audio endpoints', () => {
   });
 });
 
-describe('getPublicAudioChaptersForPage (серверная выборка мира книги, F08-3b)', () => {
-  const chapter = (n: number) => ({ id: `a${n}`, number: n });
+const AUDIO_URL = 'http://localhost:5000/api/versions/:versionId/audio-chapters';
 
-  // 🔴 Плеер грузит только первую страницу (`usePublicAudioChapters` без параметров): ссылки
-  // «Слушать» берут тот же набор, иначе ссылка на главу 101+ открыла бы плеер на главе 1.
-  it('страна «неизвестна» (XX) и тот же набор, что у плеера: одна страница, тот же limit', async () => {
+describe('полный список аудиоглав (LEGACY-504)', () => {
+  const chapters = (from: number, to: number) =>
+    Array.from({ length: to - from + 1 }, (_, i) => ({ id: `a${from + i}`, number: from + i }));
+
+  /** Отдаёт заданные страницы и запоминает запросы; `limit` ручки - не больше 100. */
+  const servePages = (total: number, pages: Record<number, { id: string }[] | number>) => {
     const seen: { page: string | null; limit: string | null; country: string | null }[] = [];
     server.use(
-      http.get('http://localhost:5000/api/versions/:versionId/audio-chapters', ({ request }) => {
-        const url = new URL(request.url);
-        const page = Number(url.searchParams.get('page'));
+      http.get(AUDIO_URL, ({ request }) => {
+        const params = new URL(request.url).searchParams;
         seen.push({
-          page: url.searchParams.get('page'),
-          limit: url.searchParams.get('limit'),
+          page: params.get('page'),
+          limit: params.get('limit'),
           country: request.headers.get('X-Visitor-Country'),
         });
-        const items =
-          page === 1
-            ? Array.from({ length: 100 }, (_, i) => chapter(i + 1))
-            : [chapter(101), chapter(102)];
-        return HttpResponse.json({ items, total: 102, page, limit: 100 });
+        const page = Number(params.get('page'));
+        const body = pages[page];
+        if (typeof body === 'number') {
+          return HttpResponse.json({ statusCode: body, message: 'x' }, { status: body });
+        }
+        return HttpResponse.json({ items: body, total, page, limit: 100 });
       })
     );
+    return seen;
+  };
 
-    const items = await getPublicAudioChaptersForPage('ver-1');
-    await getPublicAudioChapters('ver-1');
+  // 🔴 Раньше плеер брал одну страницу в 100 глав: глава 101+ не открывалась.
+  it('плеер собирает все страницы по 100: 250 глав - три запроса', async () => {
+    const seen = servePages(250, {
+      1: chapters(1, 100),
+      2: chapters(101, 200),
+      3: chapters(201, 250),
+    });
 
-    expect(items).toHaveLength(AUDIO_CHAPTERS_PAGE_LIMIT);
-    expect(items.at(-1)?.number).toBe(100);
+    const items = await getAllPublicAudioChapters('ver-1');
+
+    expect(items.map((c) => c.number)).toEqual(chapters(1, 250).map((c) => c.number));
     expect(seen).toEqual([
-      { page: '1', limit: String(AUDIO_CHAPTERS_PAGE_LIMIT), country: 'XX' },
-      { page: '1', limit: String(AUDIO_CHAPTERS_PAGE_LIMIT), country: null },
+      { page: '1', limit: '100', country: null },
+      { page: '2', limit: '100', country: null },
+      { page: '3', limit: '100', country: null },
     ]);
   });
 
-  it('передаёт шаг ревалидации публичного чтения', async () => {
+  it('451 - один запрос, ApiError доходит необёрнутым', async () => {
+    const seen = servePages(0, { 1: 451 });
+
+    const error = await getAllPublicAudioChapters('ver-1').catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ statusCode: 451 });
+    expect(seen).toHaveLength(1);
+  });
+
+  it('отказ страницы 2 - отказ, а не первые 100 глав; повтора внутри обхода нет', async () => {
+    const seen = servePages(150, { 1: chapters(1, 100), 2: 503 });
+
+    await expect(getAllPublicAudioChapters('ver-1')).rejects.toMatchObject({ statusCode: 503 });
+    expect(seen).toHaveLength(2);
+  });
+
+  it('отмена останавливает обход: следующая страница не грузится', async () => {
+    const controller = new AbortController();
+    const seen: number[] = [];
+    server.use(
+      http.get(AUDIO_URL, ({ request }) => {
+        seen.push(Number(new URL(request.url).searchParams.get('page')));
+        controller.abort();
+        return HttpResponse.json({ items: chapters(1, 100), total: 250, page: 1, limit: 100 });
+      })
+    );
+
+    await expect(getAllPublicAudioChapters('ver-1', controller.signal)).rejects.toThrow();
+    expect(seen).toEqual([1]);
+  });
+
+  it('усечённая страница - отказ', async () => {
+    servePages(150, { 1: chapters(1, 100), 2: [] });
+
+    await expect(getAllPublicAudioChapters('ver-1')).rejects.toThrow(/выдача усечена/);
+  });
+
+  it('повтор строки при сдвиге страниц не засчитывается за полноту', async () => {
+    servePages(150, { 1: chapters(1, 100), 2: chapters(100, 149) });
+
+    await expect(getAllPublicAudioChapters('ver-1')).rejects.toThrow(/уникальных строк 149 из 150/);
+  });
+
+  it('серверная страница: страна «неизвестна» (XX) и запрошенный номер страницы', async () => {
+    const seen = servePages(102, { 2: chapters(101, 102) });
+
+    const response = await getServerAudioChaptersPage('ver-1', 2);
+
+    expect(response).toEqual({
+      items: chapters(101, 102),
+      pagination: { total: 102, page: 2, limit: 100 },
+    });
+    expect(seen).toEqual([{ page: '2', limit: '100', country: 'XX' }]);
+  });
+
+  /**
+   * LEGACY-369: статический сторож `publicCacheMode.test.ts` значения не сверяет; msw для этого
+   * не годится - опции Next до сервера не доезжают, поэтому мок слоя.
+   */
+  it('плеер и серверная страница передают шаг ревалидации публичного чтения', async () => {
     vi.resetModules();
     const httpGet = vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, limit: 100 });
     vi.doMock('@/lib/http', () => ({
@@ -134,14 +141,18 @@ describe('getPublicAudioChaptersForPage (серверная выборка ми�
       buildLangPath: (l: string, p: string) => `/${l}${p}`,
     }));
 
-    const { getPublicAudioChaptersForPage: fresh } = await import('@/api/endpoints/public-audio');
-    await fresh('ver-1');
+    try {
+      const fresh = await import('@/api/endpoints/public-audio');
+      await fresh.getAllPublicAudioChapters('ver-1');
+      await fresh.getServerAudioChaptersPage('ver-1', 1);
 
-    expect(httpGet).toHaveBeenCalledTimes(1);
-    expect(httpGet.mock.calls[0][1]).toEqual(
-      expect.objectContaining({ next: { revalidate: PUBLIC_REVALIDATE_SECONDS } })
-    );
-    vi.doUnmock('@/lib/http');
-    vi.resetModules();
+      expect(httpGet).toHaveBeenCalledTimes(2);
+      for (const [, options] of httpGet.mock.calls) {
+        expect(options).toMatchObject({ next: { revalidate: PUBLIC_REVALIDATE_SECONDS } });
+      }
+    } finally {
+      vi.doUnmock('@/lib/http');
+      vi.resetModules();
+    }
   });
 });
