@@ -60,8 +60,6 @@ type Props = {
 export default function ListenClient({ params, initialBook }: Props) {
   const { lang, slug } = params;
   const supportedLang = lang as SupportedLang;
-  const goBack = useSmartBack(`/${lang}/book/${slug}`);
-  const { t } = useTranslation();
 
   const {
     data: book,
@@ -78,6 +76,46 @@ export default function ListenClient({ params, initialBook }: Props) {
     initialDataUpdatedAt: 0,
   });
   const versionId = book?.versionIds?.audio || '';
+
+  /**
+   * Плеер живёт под ключом аудиоверсии (`LEGACY-517`).
+   *
+   * 🔴 Обзор перезапрашивается при монтировании (см. выше) и может вернуть другую аудиоверсию,
+   * чем снимок страницы; переход между книгами переиспользует этот экземпляр. Всё состояние
+   * плеера - глава, «место восстановлено», отметки выбора и ссылки, отложенная перемотка,
+   * отсчёт сохранения, записанный просмотр, сама дорожка - относится к одной версии. Без ключа
+   * оно переживало смену: плеер оставался на главе из прежней версии, место в новой
+   * не восстанавливал и через пять секунд писал эту главу поверх сохранённой. Ключ сбрасывает
+   * всё разом и не требует списка полей, который забудут дополнить.
+   */
+  return (
+    <ListenPlayer
+      key={versionId}
+      lang={lang}
+      slug={slug}
+      book={book}
+      loadingBook={loadingBook}
+      bookError={bookError}
+      versionId={versionId}
+    />
+  );
+}
+
+type BookOverviewQuery = ReturnType<typeof useBookOverview>;
+
+type PlayerProps = {
+  lang: string;
+  slug: string;
+  book: BookOverview | undefined;
+  loadingBook: boolean;
+  bookError: BookOverviewQuery['error'];
+  /** Аудиоверсия, к которой относится всё состояние плеера; пусто - обзор ещё не пришёл. */
+  versionId: string;
+};
+
+function ListenPlayer({ lang, slug, book, loadingBook, bookError, versionId }: PlayerProps) {
+  const goBack = useSmartBack(`/${lang}/book/${slug}`);
+  const { t } = useTranslation();
 
   const {
     data: chaptersData,
@@ -180,6 +218,7 @@ export default function ListenClient({ params, initialBook }: Props) {
     data: serverProgress,
     isLoading: isServerProgressLoading,
     isError: isServerProgressError,
+    fetchStatus: serverProgressFetchStatus,
   } = useProgress(versionId, progressOwnerId ?? undefined, {
     enabled: progressTarget === 'server' && !!versionId,
   });
@@ -196,7 +235,20 @@ export default function ListenClient({ params, initialBook }: Props) {
   useEffect(() => {
     if (hasRestoredProgress || !isSettled || chapters.length === 0 || !versionId) return;
     if (progressTarget === 'unknown') return;
-    if (progressTarget === 'server' && (isServerProgressLoading || isServerProgressError)) return;
+    // 🔴 Снимок прогресса в кэше переживает уход со страницы: запись слушателя лишь помечает
+    // его устаревшим (`useUpdateAudioProgress`), а возврат к версии в пределах `gcTime` отдаёт
+    // старое место сразу и перезапрашивает его фоном. Восстановление ждёт свежего ответа:
+    // иначе плеер встал бы на место начала прошлого визита и записал бы его поверх настоящего.
+    // Ждёт и перезапрос на паузе без сети (`fetchStatus: 'paused'`, `isFetching` при этом false).
+    if (
+      progressTarget === 'server' &&
+      (isServerProgressLoading ||
+        serverProgressFetchStatus === 'fetching' ||
+        serverProgressFetchStatus === 'paused' ||
+        isServerProgressError)
+    ) {
+      return;
+    }
 
     // Глава из ссылки уже стоит (`useLinkedChapter`) и важнее сохранённого места.
     if (hasUserNavigatedRef.current || openedFromLinkRef.current) {
@@ -232,6 +284,7 @@ export default function ListenClient({ params, initialBook }: Props) {
     progressOwnerId,
     serverProgress,
     isServerProgressLoading,
+    serverProgressFetchStatus,
     isServerProgressError,
   ]);
 
@@ -239,8 +292,8 @@ export default function ListenClient({ params, initialBook }: Props) {
    * Индекс главы всегда внутри списка.
    *
    * 🔴 Список укорачивается под открытым плеером: `refetchOnReconnect` тянет
-   * `usePublicAudioChapters` заново после восстановления связи, а переход между двумя
-   * книгами переиспользует тот же экземпляр компонента вместе с его состоянием.
+   * `usePublicAudioChapters` заново после восстановления связи. (Смена версии и переход
+   * между книгами плеер ремонтируют ключом - см. `ListenClient`.)
    * Индекс за концом списка даёт `currentChapter === undefined`: заголовок пропадает,
    * дорожка не меняется, сохранение молча прекращается, а выбраться можно только
    * через список глав.
