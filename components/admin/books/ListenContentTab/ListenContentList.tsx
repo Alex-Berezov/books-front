@@ -7,12 +7,14 @@ import styles from '../ReadContentTab/ReadContentTab.module.scss';
 interface ListenContentListProps {
   chapters: AudioChapter[];
   totalDurationSeconds: number;
-  onEditChapter: (id: string) => void;
+  /** The list is being reloaded. `loading`, not `disabled`: the clicked button keeps focus (LEGACY-041) */
+  isEditLoading: boolean;
+  onEditChapter: (id: string) => Promise<void>;
   onDeleteChapter: (id: string) => void;
 }
 
 export const ListenContentList: FC<ListenContentListProps> = (props) => {
-  const { chapters, totalDurationSeconds, onEditChapter, onDeleteChapter } = props;
+  const { chapters, totalDurationSeconds, isEditLoading, onEditChapter, onDeleteChapter } = props;
 
   return (
     <>
@@ -27,7 +29,12 @@ export const ListenContentList: FC<ListenContentListProps> = (props) => {
             </div>
 
             <div className={styles.chapterActions}>
-              <Button variant="ghost" size="sm" onClick={() => onEditChapter(chapter.id)}>
+              <Button
+                variant="ghost"
+                size="sm"
+                loading={isEditLoading}
+                onClick={() => void onEditChapter(chapter.id)}
+              >
                 ✏️ Edit
               </Button>
               <Button variant="ghost" size="sm" onClick={() => onDeleteChapter(chapter.id)}>

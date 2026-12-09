@@ -99,6 +99,11 @@ export interface UpdateAudioChapterRequest {
   duration?: number;
   description?: string | null;
   transcript?: string | null;
+  /**
+   * `updatedAt` of the opened chapter; changed since (a reorder counts too) - 409 `RECORD_CHANGED`
+   * (LEGACY-515)
+   */
+  expectedUpdatedAt?: ISODate;
 }
 
 /**

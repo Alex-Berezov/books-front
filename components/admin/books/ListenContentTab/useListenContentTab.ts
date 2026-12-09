@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { onlineManager } from '@tanstack/react-query';
 import { useSnackbar } from 'notistack';
 import {
   useAllAudioChapters,
@@ -6,11 +7,20 @@ import {
   useDeleteAudioChapter,
   useUpdateAudioChapter,
 } from '@/api/hooks';
+import { isRecordChanged } from '@/lib/admin/expected-row';
+import { refetchFresh } from '@/lib/admin/refetch-fresh';
 import { toUserMessage } from '@/lib/errors';
 import { useFreshListGuard } from '@/lib/hooks/useFreshListGuard';
 import type { AudioChapterFormData } from './AudioChapterModal.types';
 import type { ListenContentTabProps } from './ListenContentTab.types';
 import type { AudioChapter } from '@/types/api-schema';
+
+const RELOAD_FAILED_MESSAGE = 'The audio chapter could not be reloaded. Try again in a moment.';
+const CHAPTER_GONE_MESSAGE = 'This audio chapter no longer exists.';
+const CHAPTER_CHANGED_MESSAGE =
+  'The audio chapter has changed since you opened it, so this save was not applied. Copy your text, close the dialog and open the chapter again to compare.';
+/** A three-step instruction: the default 4 seconds are too short to read it. */
+const CHAPTER_CHANGED_DURATION_MS = 20_000;
 
 export const useListenContentTab = (props: ListenContentTabProps) => {
   const { versionId } = props;
@@ -21,6 +31,15 @@ export const useListenContentTab = (props: ListenContentTabProps) => {
   const [editingChapter, setEditingChapter] = useState<AudioChapter | undefined>(undefined);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [deletingChapterId, setDeletingChapterId] = useState<string | null>(null);
+
+  // A late Edit answer must not replace what the user opened after the click
+  const openIntent = useRef(0);
+  useEffect(
+    () => () => {
+      openIntent.current += 1;
+    },
+    [versionId]
+  );
 
   // API hooks — useAllAudioChapters walks every page and returns the whole list
   const { data, error, isLoading, isFetching, refetch } = useAllAudioChapters(versionId);
@@ -34,16 +53,39 @@ export const useListenContentTab = (props: ListenContentTabProps) => {
 
   const handleAddAudioChapter = () => {
     if (!canOpenNew()) return;
+    openIntent.current += 1;
     setEditingChapter(undefined);
     setIsModalOpen(true);
   };
 
-  const handleEditAudioChapter = (chapterId: string) => {
-    const chapter = audioChapters.find((c) => c.id === chapterId);
-    if (chapter) {
-      setEditingChapter(chapter);
-      setIsModalOpen(true);
+  /**
+   * The chapter is taken from a list read right now, not from the cache: a save sends
+   * `description` and `transcript` whole, so an old copy would silently overwrite what
+   * someone else wrote (LEGACY-515).
+   */
+  const handleEditAudioChapter = async (chapterId: string) => {
+    if (isFetching) return;
+    const intent = ++openIntent.current;
+    // Offline react-query pauses the request instead of failing it: the click would just hang.
+    if (!onlineManager.isOnline()) {
+      enqueueSnackbar(RELOAD_FAILED_MESSAGE, { variant: 'warning' });
+      return;
     }
+    const outcome = await refetchFresh(refetch, {
+      stillCurrent: () => openIntent.current === intent,
+    });
+    if (!outcome) return;
+    if (!outcome.fresh) {
+      enqueueSnackbar(RELOAD_FAILED_MESSAGE, { variant: 'warning' });
+      return;
+    }
+    const chapter = outcome.result.data?.find((c) => c.id === chapterId);
+    if (!chapter) {
+      enqueueSnackbar(CHAPTER_GONE_MESSAGE, { variant: 'warning' });
+      return;
+    }
+    setEditingChapter(chapter);
+    setIsModalOpen(true);
   };
 
   const handleCloseModal = () => {
@@ -65,6 +107,8 @@ export const useListenContentTab = (props: ListenContentTabProps) => {
             duration: formData.duration,
             description: formData.description ?? null,
             transcript: formData.transcript ?? null,
+            // From the opened copy, not from the refreshed list (LEGACY-515)
+            expectedUpdatedAt: editingChapter.updatedAt,
           },
         });
         enqueueSnackbar('Audio chapter updated', { variant: 'success' });
@@ -86,11 +130,19 @@ export const useListenContentTab = (props: ListenContentTabProps) => {
       handleCloseModal();
     } catch (err) {
       console.error('Failed to save audio chapter:', err);
+      if (isRecordChanged(err)) {
+        enqueueSnackbar(CHAPTER_CHANGED_MESSAGE, {
+          variant: 'error',
+          autoHideDuration: CHAPTER_CHANGED_DURATION_MS,
+        });
+        return;
+      }
       enqueueSnackbar(toUserMessage(err), { variant: 'error' });
     }
   };
 
   const handleDeleteAudioChapter = (chapterId: string) => {
+    openIntent.current += 1;
     setDeletingChapterId(chapterId);
     setIsDeleteModalOpen(true);
   };

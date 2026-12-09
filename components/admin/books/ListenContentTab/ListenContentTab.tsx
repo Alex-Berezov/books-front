@@ -86,6 +86,7 @@ export const ListenContentTab: FC<ListenContentTabProps> = (props) => {
           <ListenContentList
             chapters={audioChapters}
             totalDurationSeconds={totalDurationSeconds}
+            isEditLoading={isRefreshing}
             onEditChapter={handleEditAudioChapter}
             onDeleteChapter={handleDeleteAudioChapter}
           />
