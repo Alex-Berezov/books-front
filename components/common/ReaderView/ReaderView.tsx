@@ -8,9 +8,9 @@ import type { FontSize, LineHeightIndex, Theme } from './ReaderView.constants';
 import type { ReaderViewProps } from './ReaderView.types';
 import { ReaderDrawer } from './ReaderDrawer';
 import { ReaderSettings } from './ReaderSettings';
-import { DEFAULT_LINE_HEIGHT_INDEX } from './ReaderView.constants';
 import styles from './ReaderView.module.scss';
 import { useLinkedParagraph } from './useLinkedParagraph';
+import { useReaderDisplay } from './useReaderDisplay';
 import { useReaderWorld } from './useReaderWorld';
 
 const lineHeightMap: Record<LineHeightIndex, string> = {
@@ -50,10 +50,10 @@ export const ReaderView: FC<ReaderViewProps> = (props) => {
     props;
   const { t } = useTranslation();
 
-  const [fontSize, setFontSize] = useState<FontSize>('md');
-  const [lineHeightIndex, setLineHeightIndex] =
-    useState<LineHeightIndex>(DEFAULT_LINE_HEIGHT_INDEX);
-  const [theme, setTheme] = useState<Theme>('light');
+  const ownDisplay = useReaderDisplay();
+  // Вызывающий держит настройки выше (`display`) - берутся его, иначе свои.
+  const display = props.display ?? ownDisplay;
+  const { theme, fontSize, lineHeightIndex, setTheme, setFontSize, setLineHeightIndex } = display;
   const [showToc, setShowToc] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
 
@@ -77,7 +77,13 @@ export const ReaderView: FC<ReaderViewProps> = (props) => {
 
   useLinkedParagraph(chapterBodyRef, currentChapter, linkedParagraph, styles.linkedParagraph);
   // Мир книги (`F08-14`): подчёркивания имён, настройка и карточка героя.
-  const worldNames = useReaderWorld(chapterBodyRef, currentChapter, props.world, styles.worldName);
+  const worldNames = useReaderWorld(
+    chapterBodyRef,
+    currentChapter,
+    props.world,
+    styles.worldName,
+    display
+  );
 
   // The bar width is computed, so it goes in as a css variable through the ref:
   // a `style` prop is a lint error here (LEGACY-050).

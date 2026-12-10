@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode, type RefObject } from 'react';
 import { logError } from '@/lib/utils/log-error';
-import type { ReaderWorldNames } from './ReaderView.types';
+import type { ReaderDisplay, ReaderWorldNames } from './ReaderView.types';
 import { WORLD_KEY_ATTR, unmarkWorldNames } from './readerWorldUnmark';
 
 interface ReaderWorldState {
@@ -35,9 +35,11 @@ export function useReaderWorld(
   bodyRef: RefObject<HTMLElement | null>,
   chapter: ReaderWorldChapter | undefined,
   world: ReaderWorldNames | null | undefined,
-  className: string
+  className: string,
+  /** Настройка «подчёркивать имена»: держит `useReaderDisplay` вместе с темой и шрифтом. */
+  display: Pick<ReaderDisplay, 'worldNames' | 'setWorldNames'>
 ): ReaderWorldState {
-  const [enabled, setEnabled] = useState(true);
+  const { worldNames: enabled, setWorldNames: setEnabled } = display;
   const [pick, setPick] = useState<{ key: string; trigger: HTMLElement } | null>(null);
   const chapterId = chapter?.id;
   const content = chapter?.content;

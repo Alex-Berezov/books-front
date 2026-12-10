@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { FontSize, LineHeightIndex, Theme } from './ReaderView.constants';
 import type { LinkIndexEntity } from '@/lib/book-world/link-entities';
 
 /**
@@ -47,6 +48,19 @@ export interface ReaderLinkedParagraph {
   n: number;
 }
 
+/** Как читатель настроил текст: тема, размер шрифта, межстрочный интервал, подчёркивание имён. */
+export interface ReaderDisplay {
+  theme: Theme;
+  fontSize: FontSize;
+  lineHeightIndex: LineHeightIndex;
+  /** Подчёркивать имена героев мира книги (`F08-14`); по умолчанию включено. */
+  worldNames: boolean;
+  setTheme: (theme: Theme) => void;
+  setFontSize: (size: FontSize) => void;
+  setLineHeightIndex: (index: LineHeightIndex) => void;
+  setWorldNames: (enabled: boolean) => void;
+}
+
 export interface ReaderViewProps {
   /** Book title in the header. */
   title?: string;
@@ -67,4 +81,9 @@ export interface ReaderViewProps {
    * Нет - читалка без подчёркиваний (админский предпросмотр, книга без мира на языке страницы).
    */
   world?: ReaderWorldNames | null;
+  /**
+   * Настройки текста, которые держит вызывающий (`useReaderDisplay`): нужны, когда вид под ним
+   * пересоздаётся, а тема и шрифт должны остаться. Нет - вид держит их сам.
+   */
+  display?: ReaderDisplay;
 }
