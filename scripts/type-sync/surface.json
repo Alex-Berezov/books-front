@@ -8543,7 +8543,6 @@
       "items[].mediaId",
       "items[].number",
       "items[].title",
-      "items[].transcript",
       "items[].updatedAt",
       "limit",
       "page",

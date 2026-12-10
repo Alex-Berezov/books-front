@@ -100,6 +100,8 @@ export type {
   AudioChaptersListResponse,
   CreateAudioChapterRequest,
   GetAudioChaptersParams,
+  PublicAudioChapter,
+  PublicAudioChaptersListResponse,
   ReorderAudioChaptersRequest,
   UpdateAudioChapterRequest,
 } from './audioChapters';

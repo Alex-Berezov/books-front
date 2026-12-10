@@ -12,9 +12,9 @@ import { httpPostAuth, httpPutAuth } from '@/lib/http-client';
 import { API_MAX_PAGE_SIZE } from '@/lib/http.constants';
 import { fetchAllUniquePages, type PagedResponse } from '@/lib/sitemap/utils';
 import type {
-  AudioChapter,
-  AudioChaptersListResponse,
   CreateViewResponse,
+  PublicAudioChapter,
+  PublicAudioChaptersListResponse,
   ReadingProgress,
   RecordViewRequest,
   UpdateAudioProgressRequest,
@@ -30,14 +30,14 @@ const fetchAudioChaptersPage = async (
   bookVersionId: string,
   page: number,
   options?: Pick<RequestInit, 'headers' | 'signal'>
-): Promise<PagedResponse<AudioChapter>> => {
+): Promise<PagedResponse<PublicAudioChapter>> => {
   const query = new URLSearchParams({ page: String(page), limit: String(API_MAX_PAGE_SIZE) });
   // 🔴 `LEGACY-369`. Режим кэша обязателен у обоих вызовов. В браузере кэша данных Next нет,
   // и опция инертна, но в серверном компоненте умолчание Next 14 (`force-cache`) заморозило бы
   // список навсегда, а умолчание Next 15 (без кэша) гоняло бы бэкенд на каждый рендер.
   // `cache: 'no-store'` здесь не годится - его браузер исполняет и выключил бы HTTP-кэш
   // плееру. Решение арбитра 13.09.2026, вариант D.
-  const { items, ...pagination } = await httpGet<AudioChaptersListResponse>(
+  const { items, ...pagination } = await httpGet<PublicAudioChaptersListResponse>(
     `/versions/${bookVersionId}/audio-chapters?${query.toString()}`,
     {
       next: { revalidate: PUBLIC_REVALIDATE_SECONDS },
@@ -56,7 +56,7 @@ const fetchAudioChaptersPage = async (
 export const getAllPublicAudioChapters = (
   bookVersionId: string,
   signal?: AbortSignal
-): Promise<AudioChapter[]> =>
+): Promise<PublicAudioChapter[]> =>
   fetchAllUniquePages(
     (page) => fetchAudioChaptersPage(bookVersionId, page, { signal }),
     'public audio chapters',
@@ -71,7 +71,7 @@ export const getAllPublicAudioChapters = (
 export const getServerAudioChaptersPage = (
   bookVersionId: string,
   page: number
-): Promise<PagedResponse<AudioChapter>> =>
+): Promise<PagedResponse<PublicAudioChapter>> =>
   fetchAudioChaptersPage(bookVersionId, page, {
     headers: { [VISITOR_COUNTRY_HEADER]: UNKNOWN_COUNTRY },
   });

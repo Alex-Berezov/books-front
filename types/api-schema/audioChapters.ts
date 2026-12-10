@@ -41,6 +41,24 @@ export interface AudioChapter {
 export type AudioChapterDetail = AudioChapter;
 
 /**
+ * Audio chapter in the public list (`GET /versions/:id/audio-chapters`): no `transcript`
+ * (`LEGACY-518`). The admin list and single-chapter endpoints return the full {@link AudioChapter}.
+ */
+export type PublicAudioChapter = Pick<
+  AudioChapter,
+  | 'id'
+  | 'bookVersionId'
+  | 'number'
+  | 'title'
+  | 'audioUrl'
+  | 'mediaId'
+  | 'duration'
+  | 'description'
+  | 'createdAt'
+  | 'updatedAt'
+>;
+
+/**
  * Paginated list response for audio chapters
  *
  * Matches the backend response shape: `{ items, total, page, limit }`.
@@ -50,6 +68,13 @@ export interface AudioChaptersListResponse {
   total: number;
   page: number;
   limit: number;
+}
+
+/**
+ * Public paginated list response: the same wrapper, items without transcripts (`LEGACY-518`)
+ */
+export interface PublicAudioChaptersListResponse extends Omit<AudioChaptersListResponse, 'items'> {
+  items: PublicAudioChapter[];
 }
 
 /**

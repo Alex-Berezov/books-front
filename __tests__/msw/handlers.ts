@@ -4,6 +4,7 @@ import {
   BACKEND_PROXY_HEADER_VALUE,
   BACKEND_PROXY_PREFIX,
 } from '@/lib/backend-proxy.constants';
+import type { PublicAudioChaptersListResponse } from '@/types/api-schema';
 
 const API_BASE = 'http://localhost:5000/api';
 
@@ -34,7 +35,6 @@ export const handlers = [
           mediaId: null,
           duration: 125,
           description: null,
-          transcript: null,
           createdAt: '2026-01-01T00:00:00Z',
           updatedAt: '2026-01-01T00:00:00Z',
         },
@@ -42,7 +42,7 @@ export const handlers = [
       total: 1,
       page,
       limit,
-    });
+    } satisfies PublicAudioChaptersListResponse);
   }),
 
   // --- Views ---

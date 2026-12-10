@@ -9,7 +9,7 @@ import {
   updateAudioProgress,
 } from '@/api/endpoints/public-audio';
 import type {
-  AudioChapter,
+  PublicAudioChapter,
   RecordViewRequest,
   UpdateAudioProgressRequest,
 } from '@/types/api-schema';
@@ -24,7 +24,7 @@ export const publicAudioKeys = {
  */
 export const usePublicAudioChapters = (
   bookVersionId: string,
-  options?: Omit<UseQueryOptions<{ items: AudioChapter[] }>, 'queryKey' | 'queryFn'>
+  options?: Omit<UseQueryOptions<{ items: PublicAudioChapter[] }>, 'queryKey' | 'queryFn'>
 ) => {
   return useQuery({
     queryKey: publicAudioKeys.list(bookVersionId),
