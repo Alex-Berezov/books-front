@@ -1070,6 +1070,25 @@ describe('SeoTab: usage in the text (F09-6)', () => {
     expect(screen.getByTestId('seo-usage-summary').textContent).toBe('Main keys used: 1 of 1');
   });
 
+  it('the meta section counts its main keys once they are checked (F09-9)', () => {
+    api.core = makeCore({
+      total: 2,
+      sections: [
+        {
+          target: 'main_meta',
+          keywords: [
+            { ...used('m1', 'war and peace', true, true), target: 'main_meta' },
+            { ...used('m2', 'war and peace book', false, true), target: 'main_meta' },
+          ],
+        },
+      ],
+    });
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
+    expect(screen.getByTestId('seo-usage-main_meta').textContent).toBe(
+      'Main keys used: 1 of 2. Main keys not in text: 1'
+    );
+  });
+
   it('the Usage column: found / not found, exact N, main; usage null — «—» and no counter', () => {
     render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     // Phrase, frequency, usage — третий и четвёртый столбцы после флажка.
@@ -1087,9 +1106,9 @@ describe('SeoTab: usage in the text (F09-6)', () => {
     expect(screen.queryByTestId('seo-row-u3')).toBeNull();
     // Строка без проверенного текста (usage null) не «не использована».
     expect(screen.queryByTestId('seo-row-m1')).toBeNull();
-    // «Main — meta» не проверяется по тексту вовсе (Q16): не «No keywords.» и не «ждёт текста».
+    // «Main — meta» ждёт пересчёта отметок (F09-9 п.9): не «No keywords.».
     expect(screen.getByTestId('seo-section-main_meta').textContent).toContain(
-      'Not checked against a text.'
+      'No checked text yet.'
     );
     expect(screen.getByTestId('seo-section-main_meta').textContent).not.toContain('No keywords.');
     expect(screen.getByTestId('seo-section-excluded').textContent).toContain('No keywords.');

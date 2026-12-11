@@ -77,8 +77,9 @@ export interface SeoKeyword {
   /** Запрос про героя без публичной страницы (`F09-3`): сущности нет или она скрыта; раздел `world`. */
   noPage: boolean;
   /**
-   * `null` — у раздела нет проверенного текста (`main_meta`, `world`, `excluded` или текст ещё
-   * не написан; у `main_faq` текст — прочитанные пары FAQ, F09-7a).
+   * `null` — у раздела нет проверенного текста (`world`, `excluded` или текст ещё
+   * не написан; у `main_faq` текст — прочитанные пары FAQ, F09-7a; у `main_meta` — сохранённые
+   * meta title и meta description версии, F09-9, пустые — `found: false`).
    */
   usage: SeoKeywordUsage | null;
 }

@@ -93,7 +93,7 @@ describe('seoMeta texts', () => {
     expect(
       seoMetaStepText({ name: 'meta', status: 'failed', note: 'SEO_META_INVALID_RESPONSE' })
     ).toBe(
-      'Meta title and description (Main — meta): failed — the model answered out of form or over the length limits'
+      'Meta title and description (Main — meta): failed — the model answered out of form, over the length limits or with a number the version texts do not have'
     );
     expect(seoMetaStepText({ name: 'description', status: 'pending', note: null }, true)).toBe(
       'Version description (Main — description): waiting — the run is paused, Continue resumes it'
@@ -158,7 +158,7 @@ describe('seoMeta texts', () => {
 
   it('the hint of «Use in form» names only what the form gets', () => {
     expect(seoMetaUseHint({ metaTitle: 'T', metaDescription: 'D', description: null })).toBe(
-      'Opens Overview with these values in the form; nothing is saved until you press Update Version. OG and Twitter fields keep their values. Check the facts: the proposal is not checked against the text of the book. Fields without a proposed text keep their values.'
+      'Opens Overview with these values in the form; nothing is saved until you press Update Version. OG and Twitter fields keep their values. Check the facts: at most the numbers and years were checked against the version texts. Fields without a proposed text keep their values.'
     );
   });
 
@@ -232,7 +232,7 @@ describe('seoMeta texts', () => {
     expect(seoMetaResultText(metaRun())).toBe('Generated, spent $0.0042.');
     expect(
       seoMetaResultText(metaRun({ status: 'failed', failedReason: 'SEO_META_INVALID_RESPONSE' }))
-    ).toContain('the model answered out of form or over the length limits');
+    ).toContain('with a number the version texts do not have');
   });
 });
 

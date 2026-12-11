@@ -57,10 +57,14 @@ export const SEO_META_NO_KEYWORDS_TEXT = `The ${META_SECTION} and ${DESCRIPTION_
  */
 export const SEO_META_NOTHING_TO_WRITE_TEXT = `The ${META_SECTION} section is empty and the version has no description or summary to write the description from: add keywords to ${META_SECTION} or write the description or the summary first.`;
 
+/** `SEO_META_INVALID_RESPONSE` in words: of a step and of the whole run. */
+const INVALID_RESPONSE_TEXT =
+  'the model answered out of form, over the length limits or with a number the version texts do not have';
+
 /** Own failures of the meta run over the shared ones of the runs. */
 const SEO_META_FAILURES: Readonly<Record<string, string>> = {
   ...DRAFT_FAILURES,
-  SEO_META_INVALID_RESPONSE: 'the model answered out of form or over the length limits',
+  SEO_META_INVALID_RESPONSE: INVALID_RESPONSE_TEXT,
   SEO_META_STEP_UNKNOWN: 'the stored run data is broken',
   // Оба шага пропущены (ключи ушли из разделов после старта или описанию не на что опереться):
   // предлагать нечего, но это не ошибка модели (`seo-meta-write.handler.ts`).
@@ -87,7 +91,7 @@ export const seoMetaEstimateText = (estimate: SeoMetaWriteEstimate): string =>
  * A step that failed (decision `F09 | F09-6` Q12): the model answered out of form twice, the run went
  * on with the other step; its field of the proposal stays empty.
  */
-const STEP_FAILED_TEXT = 'failed — the model answered out of form or over the length limits';
+const STEP_FAILED_TEXT = `failed — ${INVALID_RESPONSE_TEXT}`;
 
 /** Why a step failed: `SEO_META_INVALID_RESPONSE` in words, another code as is. */
 const failedNoteText = (note: string | null): string =>
@@ -147,12 +151,13 @@ export const showsSeoMetaProposal = (run: SeoMetaWrite): boolean =>
 /**
  * The hint at «Use in form»: what the form gets. The version description is replaced as a whole;
  * a field the proposal has no text for keeps its value; OG and Twitter fields are never touched
- * (decision `F09 | F09-6` Q2). The proposal is not checked against the text of the book (Q15).
+ * (decision `F09 | F09-6` Q2). The code checks only numbers and years
+ * of the proposal (`F09-9`, card item 8): every other fact is for the editor (Q15).
  */
 export const seoMetaUseHint = (proposal: SeoMetaProposal): string =>
   'Opens Overview with these values in the form; nothing is saved until you press Update Version.' +
   ' OG and Twitter fields keep their values.' +
-  ' Check the facts: the proposal is not checked against the text of the book.' +
+  ' Check the facts: at most the numbers and years were checked against the version texts.' +
   (proposal.description !== null
     ? ' The version description in the form is replaced with the proposed one.'
     : '') +

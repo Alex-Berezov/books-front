@@ -331,6 +331,8 @@ export const useUpsertVersionSeo = (
     onSuccess: (data, variables, context) => {
       // Invalidate version details to refetch with updated SEO
       queryClient.invalidateQueries({ queryKey: versionKeys.detail(variables.versionId) });
+      // Запись меты пересчитывает `usage` ключей main_meta (`F09-9` п.9): ядро SEO перечитывается.
+      void invalidateSeoCore(queryClient, variables.versionId);
       (options?.onSuccess as ((...args: unknown[]) => unknown) | undefined)?.(
         data,
         variables,

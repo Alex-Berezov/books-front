@@ -16,6 +16,7 @@ import {
   usePublishVersion,
   useUnpublishVersion,
   useUpdateBookVersion,
+  useUpsertVersionSeo,
   versionKeys,
 } from '@/api/hooks/useBookVersions';
 import { seoCoreQueryKeys } from '@/api/hooks/useSeoCore';
@@ -132,6 +133,24 @@ describe('инвалидация ядра SEO', () => {
       )
     ).toHaveLength(1);
     expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: seoCoreQueryKeys.core('v2') });
+  });
+
+  // F09-9 п.9: запись меты пересчитывает `usage` ключей main_meta, а идёт она после записи версии.
+  it('сбрасывается и после сохранения меты версии', async () => {
+    server.use(
+      http.put(`${API_BASE}/versions/v1/seo`, () => HttpResponse.json({ id: 1, metaTitle: 'x' }))
+    );
+    const client = createClient();
+    const invalidateSpy = vi.spyOn(client, 'invalidateQueries');
+    const { result } = renderHook(() => useUpsertVersionSeo(), { wrapper: wrapperFor(client) });
+
+    await act(async () => {
+      await result.current.mutateAsync({ versionId: 'v1', data: { metaTitle: 'x' } });
+    });
+
+    expect(invalidateSpy).toHaveBeenCalledTimes(2);
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: versionKeys.detail('v1') });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: seoCoreQueryKeys.core('v1') });
   });
 
   it('не сбрасывается, если запись отказана', async () => {

@@ -247,8 +247,8 @@ describe('usage (F09-6)', () => {
       keywords: [withUsage('a', found), withUsage('b', { ...found, found: false, exact: 0 })],
     };
     expect(sectionEmptyText(hidden, on)).toBe('No unused keywords under these filters.');
-    // Разделы без своего текста (мета — Q16, мир, исключённые) не проверяются вовсе.
-    for (const target of ['main_meta', 'world', 'excluded'] as const) {
+    // Разделы без своего текста (мир, исключённые) не проверяются вовсе.
+    for (const target of ['world', 'excluded'] as const) {
       expect(sectionEmptyText({ target, keywords: [withUsage('a', null)] }, on)).toBe(
         'Not checked against a text.'
       );
@@ -256,10 +256,14 @@ describe('usage (F09-6)', () => {
   });
 
   // F09-7a (решение `F09 | F09-7a` Q10): раздел FAQ сверяется с прочитанными парами — как у бэкенда.
-  it('the FAQ section is checked against a text (hand copy of USAGE_TARGETS)', () => {
-    const unchecked = { target: 'main_faq' as const, keywords: [withUsage('a', null)] };
-    expect(sectionEmptyText(unchecked, { unused: true })).toBe('No checked text yet.');
-  });
+  // F09-9 п.9: раздел меты — с сохранёнными title и description версии.
+  it.each(['main_faq', 'main_meta'] as const)(
+    'the %s section is checked against a text (hand copy of USAGE_TARGETS)',
+    (target) => {
+      const unchecked = { target, keywords: [withUsage('a', null)] };
+      expect(sectionEmptyText(unchecked, { unused: true })).toBe('No checked text yet.');
+    }
+  );
 
   it('the «Not used in text» filter keeps checked rows that were not found', () => {
     const sections: SeoCoreSection[] = [
