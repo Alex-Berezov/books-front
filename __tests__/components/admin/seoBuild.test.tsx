@@ -114,7 +114,7 @@ describe('seoBuild texts', () => {
       suggestedLimitUsd: '0.01500000',
     };
     expect(seoBuildEstimateText(estimate)).toBe(
-      'Up to 10 queries in 1 classification call, up to $0.01 (LLM; DataForSEO: $0 — no key, the model estimates the frequency group). ' +
+      'Up to 10 queries in 1 classification call, up to $0.01 (LLM; DataForSEO: $0 — no key or no DataForSEO region for this language, the model estimates the frequency group). ' +
         'Unpinned keywords are placed again; pinned ones keep their section.'
     );
     const old: Parameters<typeof seoBuildResultText>[0] = {
@@ -148,7 +148,16 @@ describe('seoBuild texts', () => {
     expect(seoBuildEstimateText(estimate, 'dataforseo')).toContain(
       'DataForSEO: $0 — measured less than 90 days ago'
     );
-    expect(seoBuildEstimateText(estimate, 'estimate')).toContain('DataForSEO: $0 — no key');
+    expect(seoBuildEstimateText(estimate, 'estimate')).toContain(
+      'DataForSEO: $0 — no key or no DataForSEO region for this language'
+    );
+    // ru: у языка нет региона DataForSEO (`F09 | F09-9` 12.12.2026) — пропуск с причиной, не «нет ключа».
+    expect(
+      seoBuildStepText({ name: 'volume', status: 'skipped', count: null, note: 'volume_no_region' })
+    ).toBe('Frequency: estimate by the model — DataForSEO has no region for this language');
+    expect(seoBuildStepText({ name: 'volume', status: 'skipped', count: null, note: null })).toBe(
+      'Frequency: estimate by the model (no DataForSEO key)'
+    );
     expect(
       seoBuildStepText({ name: 'volume', status: 'done', count: 0, note: 'volume_recent' })
     ).toBe(

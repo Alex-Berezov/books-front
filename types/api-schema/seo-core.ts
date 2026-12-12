@@ -89,9 +89,14 @@ export interface SeoCoreSection {
   keywords: SeoKeyword[];
 }
 
-/** Источники ядра сейчас (`F09-4`): по факту ключей на сервере, без их значений. */
+/**
+ * Источники ядра сейчас (`F09-4`): по факту ключей на сервере и языку версии, без значений ключей.
+ */
 export interface SeoProviders {
-  /** `dataforseo` — частоту меряет DataForSEO; `estimate` — группу частоты оценивает модель. */
+  /**
+   * `dataforseo` — частоту меряет DataForSEO; `estimate` — группу частоты оценивает модель: ключа
+   * нет или у языка версии нет региона DataForSEO (`ru`, `F09-9`).
+   */
   volume: 'dataforseo' | 'estimate';
   /** Ключ и свойство Search Console заданы. */
   gsc: boolean;
@@ -161,6 +166,7 @@ export interface SeoCoreWriteStep {
    * Пометки шага (`F09-4`), через запятую: `suggestions_ceiling` — подсказки DataForSEO пропущены
    * потолком; `volume_none_fit` — ни одна фраза не влезла в потолок, ничего не спрошено;
    * `volume_recent` — частоту мерили меньше 90 дней назад, DataForSEO не спрошен (`F09-8`);
+   * `volume_no_region` — у языка нет региона DataForSEO (ru), не спрошен, частота — оценка модели (`F09-9`);
    * `volume_partial` — часть фраз не спрашивали (потолок $0.30 или отказ позднего куска);
    * `volume_region_failed:<страна>` — регион без данных, частота по другому; `volume_provider_failed`
    * — DataForSEO отказал на позднем куске, замеренное сохранено; `SEO_PROVIDER_FAILED:<GSC|DataForSEO>`

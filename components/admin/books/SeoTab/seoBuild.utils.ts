@@ -102,6 +102,7 @@ const SEO_STEP_NOTES: Readonly<Record<string, string>> = {
   volume_partial: `the rest did not fit the ${SEO_PROVIDER_CEILING_TEXT} ceiling and keeps its previous volume or the estimate of the model`,
   volume_none_fit: `no query fit the ${SEO_PROVIDER_CEILING_TEXT} ceiling, nothing was asked; the queries keep their previous volume or the estimate of the model`,
   volume_recent: `DataForSEO was not asked: ${SEO_VOLUME_RECENT_TEXT}; the queries keep their previous volume or the estimate of the model`,
+  volume_no_region: 'DataForSEO has no region for this language',
   volume_region_failed: 'DataForSEO has no data for',
   volume_provider_failed:
     'DataForSEO refused the rest (see the server log); the measured part is kept',
@@ -141,8 +142,9 @@ const isZero = (money: string | undefined): boolean => money === undefined || Nu
 
 /**
  * Estimate in the start dialog: what the model gets and the upper cost of the LLM and of DataForSEO
- * (`F09-4`); without a DataForSEO key the model estimates the frequency group. `volumeProvider` is
- * `providers.volume` of the core: with the key on, $0 means a measure younger than 90 days (`F09-8`).
+ * (`F09-4`); without a DataForSEO key or a DataForSEO region for the language of the version (ru,
+ * `F09-9`) the model estimates the frequency group. `volumeProvider` is `providers.volume` of the core
+ * for the language of the version: `dataforseo` with $0 means a measure younger than 90 days (`F09-8`).
  */
 export const seoBuildEstimateText = (
   estimate: OlderServer<SeoCoreWriteEstimate, 'providerUsd'>,
@@ -153,7 +155,7 @@ export const seoBuildEstimateText = (
   const free =
     volumeProvider === 'dataforseo'
       ? `$0 — ${SEO_VOLUME_RECENT_TEXT}`
-      : '$0 — no key, the model estimates the frequency group';
+      : '$0 — no key or no DataForSEO region for this language, the model estimates the frequency group';
   const provider = measured
     ? `DataForSEO: up to ${formatMoney(providerUsd)}, never above ${SEO_PROVIDER_CEILING_TEXT}`
     : `DataForSEO: ${free}`;
@@ -207,7 +209,12 @@ export const seoBuildStepText = (step: SeoCoreWriteStep, paused = true): string 
         .join('; ')}`
     : '';
   if (step.status === 'pending') return `${label}: waiting${note}`;
-  if (step.status === 'skipped') return `${label}: estimate by the model (no DataForSEO key)`;
+  // Пропуск с пометкой — у языка нет региона DataForSEO (ru, `F09 | F09-9` 12.12.2026), а не нет ключа.
+  if (step.status === 'skipped') {
+    return note
+      ? `${label}: estimate by the model${note}`
+      : `${label}: estimate by the model (no DataForSEO key)`;
+  }
   return step.count === null
     ? `${label}: done${note}`
     : `${label}: ${step.count} ${STEP_UNITS[step.name]}${note}`;
