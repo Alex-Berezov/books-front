@@ -815,6 +815,7 @@ export type {
   SeoProviders,
   SeoTarget,
   SeoVolumeTier,
+  StartSeoMetaWriteRequest,
   UpdateSeoKeywordRequest,
 } from './seo-core';
 

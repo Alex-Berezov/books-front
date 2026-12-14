@@ -14,6 +14,7 @@ export { ItemResume } from './ItemResume';
 export { StartConfirm } from './StartConfirm';
 export { StartRefusal } from './StartRefusal';
 export { StepRunPanel } from './StepRunPanel';
+export { StepRunStartDialog } from './StepRunStartDialog';
 export { WriteRunPanel } from './WriteRunPanel';
 export { useAcceptAll } from './useAcceptAll';
 export { useWrittenBlocks } from './useWrittenBlocks';

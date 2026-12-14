@@ -513,6 +513,8 @@ export {
   useSeoCoreWrite,
   useSeoCoreWriteActions,
   useSeoCoreWriteEstimate,
+  useSeoMetaOnlyEstimate,
+  useSeoMetaOnlyStart,
   useSeoMetaWrite,
   useSeoMetaWriteActions,
   useSeoMetaWriteEstimate,

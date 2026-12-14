@@ -45,6 +45,8 @@ export const seoCoreQueryKeys = {
   metaRun: (versionId: string) => [...seoCoreQueryKeys.all, 'meta-run', versionId] as const,
   metaEstimate: (versionId: string) =>
     [...seoCoreQueryKeys.all, 'meta-estimate', versionId] as const,
+  metaOnlyEstimate: (versionId: string) =>
+    [...seoCoreQueryKeys.metaEstimate(versionId), 'meta-only'] as const,
 };
 
 /**
@@ -148,6 +150,32 @@ export const useSeoMetaWriteEstimate = (versionId: string, enabled: boolean) =>
     staleTime: 0,
     meta: CONTENT_DRAFT_LOCAL_CODES,
   });
+
+/** The estimate of a meta-only run (F09-9 7b): only while its start dialog is open. */
+export const useSeoMetaOnlyEstimate = (versionId: string, enabled: boolean) =>
+  useQuery({
+    queryKey: seoCoreQueryKeys.metaOnlyEstimate(versionId),
+    queryFn: () => getSeoMetaWriteEstimate(versionId, true),
+    enabled,
+    retry: false,
+    staleTime: 0,
+    meta: CONTENT_DRAFT_LOCAL_CODES,
+  });
+
+/**
+ * The start of a meta-only run (F09-9 7b, decision `F09 | F09-9 п.7b` 5а): the same run on the
+ * screen, re-read after the start.
+ */
+export const useSeoMetaOnlyStart = (versionId: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: { limitUsd?: string }) =>
+      startSeoMetaWrite(versionId, { ...data, metaOnly: true }),
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: seoCoreQueryKeys.metaRun(versionId) }),
+    meta: CONTENT_DRAFT_LOCAL_CODES,
+  });
+};
 
 /**
  * Start, «Continue» and the cancel of the meta run. The run writes neither the version nor the core,

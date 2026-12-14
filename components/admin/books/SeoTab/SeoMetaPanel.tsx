@@ -1,8 +1,14 @@
 'use client';
 
-import type { FC } from 'react';
-import { useSeoMetaWrite, useSeoMetaWriteActions, useSeoMetaWriteEstimate } from '@/api/hooks';
-import { StepRunPanel } from '@/components/admin/books/ContentDraft';
+import { type FC, useEffect, useRef, useState } from 'react';
+import {
+  useSeoMetaOnlyEstimate,
+  useSeoMetaOnlyStart,
+  useSeoMetaWrite,
+  useSeoMetaWriteActions,
+  useSeoMetaWriteEstimate,
+} from '@/api/hooks';
+import { StepRunPanel, StepRunStartDialog } from '@/components/admin/books/ContentDraft';
 import { Button } from '@/components/admin/common/Button';
 import type { SupportedLang } from '@/lib/i18n/lang';
 import type { SeoMetaProposal, SeoMetaWrite, SeoMetaWriteEstimate } from '@/types/api-schema';
@@ -11,6 +17,8 @@ import {
   seoMetaDiscardText,
   seoMetaEstimateText,
   seoMetaMissingText,
+  seoMetaOnlyEstimateText,
+  seoMetaOnlyRefusalText,
   seoMetaRefusalText,
   seoMetaResultText,
   seoMetaStepText,
@@ -85,6 +93,68 @@ const Proposal: FC<{ run: SeoMetaWrite; onUse: () => void }> = ({ run, onUse }) 
 );
 
 /**
+ * «Regenerate meta only» (F09-9 7b, decision `F09 | F09-9 п.7b` 5а; owner rule D9): the version got
+ * audio — only the meta title and description are written again, from the saved description. The
+ * same run on the screen: a new start replaces the shown proposal (the dialog says so, like the main
+ * one); disabled while the run loads, is built or any start is sent. Its refusal is cleared when the
+ * run or its status changes — the rule of the frame (`StepRunPanel`).
+ */
+const MetaOnlyStart: FC<{
+  versionId: string;
+  run: SeoMetaWrite | null | undefined;
+  mainPending: boolean;
+  loss: string;
+}> = ({ versionId, run, mainPending, loss }) => {
+  const [confirming, setConfirming] = useState(false);
+  const start = useSeoMetaOnlyStart(versionId);
+  const { reset } = start;
+  const seen = useRef<string | null>(null);
+  useEffect(() => {
+    // Та же метка, что у рамки (`StepRunPanel`): ход, его статус и статус операции.
+    const mark = run ? `${run.id}:${run.status}:${run.operation.status}` : 'none';
+    const before = seen.current;
+    seen.current = mark;
+    if (before !== null && before !== mark) reset();
+  }, [run, reset]);
+  const label = 'Regenerate meta only';
+  const disabled =
+    run === undefined || run?.status === 'building' || start.isPending || mainPending;
+  return (
+    <div className={styles.actions} data-testid="seo-meta-only">
+      <Button
+        type="button"
+        variant="secondary"
+        disabled={disabled}
+        onClick={() => {
+          start.reset();
+          setConfirming(true);
+        }}
+      >
+        {label}
+      </Button>
+      {start.error ? (
+        <span className={styles.hint} role="alert">
+          {seoMetaOnlyRefusalText(start.error)}
+        </span>
+      ) : null}
+      <StepRunStartDialog
+        versionId={versionId}
+        isOpen={confirming}
+        title={label}
+        useEstimate={useSeoMetaOnlyEstimate}
+        estimateText={(estimate) => `${seoMetaOnlyEstimateText(estimate)}${loss}`}
+        refusalText={seoMetaOnlyRefusalText}
+        onConfirm={() => {
+          setConfirming(false);
+          start.mutate({});
+        }}
+        onCancel={() => setConfirming(false)}
+      />
+    </div>
+  );
+};
+
+/**
  * «Generate meta from core» (F09-6, `tech.md` §7; admin only, like the build panel) on the shared
  * step-run frame (`StepRunPanel`): the button with the estimate, the steps, a pause with
  * «Continue», «Discard run», the saved part of the proposal with «Use in form» — for a ready and
@@ -122,6 +192,12 @@ export const SeoMetaPanel: FC<SeoMetaPanelProps> = ({ versionId, lang, onUse }) 
       discardText={seoMetaDiscardText}
       refusalText={seoMetaRefusalText}
     >
+      <MetaOnlyStart
+        versionId={versionId}
+        run={run}
+        mainPending={actions.start.isPending}
+        loss={loss}
+      />
       {run && showsSeoMetaProposal(run) && <Proposal run={run} onUse={() => onUse(run.proposal)} />}
     </StepRunPanel>
   );

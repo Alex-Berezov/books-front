@@ -39,12 +39,19 @@ const NO_KEYWORDS_TEXT = 'no keywords in the section';
  * neither a description nor a summary — the description step is skipped, the model is not called.
  */
 const NO_SOURCE_NOTE = 'no_source';
-const NO_SOURCE_TEXT = 'the version has no description and no summary to write from';
+const NO_SOURCE_TEXT = 'the version has no description or summary to write from';
+/**
+ * `SEO_META_ONLY_NOTE` (`seo-meta-write.data.ts`, decision `F09 | F09-9 п.7b` 5а): a meta-only run —
+ * the description is not regenerated, the meta is written from the saved one.
+ */
+export const META_ONLY_NOTE = 'meta_only';
+const META_ONLY_TEXT = 'meta-only run, the saved description is kept';
 
 /** Why a step was skipped, in words; an unknown note as is. */
 const skippedNoteText = (note: string | null): string => {
   if (note === NO_KEYWORDS_NOTE) return NO_KEYWORDS_TEXT;
   if (note === NO_SOURCE_NOTE) return NO_SOURCE_TEXT;
+  if (note === META_ONLY_NOTE) return META_ONLY_TEXT;
   return note ?? 'no reason';
 };
 
@@ -88,6 +95,21 @@ export const seoMetaEstimateText = (estimate: SeoMetaWriteEstimate): string =>
   'Nothing is written to the version: you take the proposal into the form and save it there.';
 
 /**
+ * The start dialog of a meta-only run (F09-9 7b): the meta title and description are written again
+ * from the saved description — e.g. after audio appeared; the description stays (owner rule D9).
+ */
+export const seoMetaOnlyEstimateText = (estimate: SeoMetaWriteEstimate): string =>
+  `Only the meta title and description are written again, from the saved version description: ${estimate.metaKeywords} keywords from ${META_SECTION}; ` +
+  `${estimate.calls} model ${estimate.calls === 1 ? 'call' : 'calls'}, up to ${formatMoney(estimate.stageUsd)}. ` +
+  'Use it when the version got audio: the saved version description stays as it is.';
+
+/** A meta-only refusal: an empty meta section is named in words. */
+export const seoMetaOnlyRefusalText = (error: unknown): string =>
+  refusalCode(error) === 'SEO_META_NO_KEYWORDS'
+    ? `The ${META_SECTION} section is empty: add keywords to it or build the SEO core.`
+    : seoMetaRefusalText(error);
+
+/**
  * A step that failed (decision `F09 | F09-6` Q12): the model answered out of form twice, the run went
  * on with the other step; its field of the proposal stays empty.
  */
@@ -129,7 +151,7 @@ export const seoMetaResultText = (run: SeoMetaWrite): string => {
 export const seoMetaMissingText = (run: SeoMetaWrite, step: SeoMetaWriteStepName): string => {
   const s = run.steps.find((x) => x.name === step);
   if (s?.status === 'skipped') {
-    return s.note === NO_KEYWORDS_NOTE || s.note === NO_SOURCE_NOTE
+    return s.note === NO_KEYWORDS_NOTE || s.note === NO_SOURCE_NOTE || s.note === META_ONLY_NOTE
       ? skippedNoteText(s.note)
       : 'skipped';
   }

@@ -148,6 +148,19 @@ vi.mock('@/api/hooks/useSeoCore', () => {
       resume: action(),
       discard: action(),
     })) satisfies (...args: Parameters<SeoCoreHooks['useSeoMetaWriteActions']>) => StepRunActions,
+    // «Regenerate meta only» (F09-9 7b): кнопка панели, здесь — только её место.
+    useSeoMetaOnlyEstimate: ((_versionId, _enabled) => ({
+      data: undefined,
+      isFetching: false,
+      isError: false,
+      error: null,
+    })) satisfies (
+      ...args: Parameters<SeoCoreHooks['useSeoMetaOnlyEstimate']>
+    ) => Pick<
+      ReturnType<SeoCoreHooks['useSeoMetaOnlyEstimate']>,
+      'data' | 'isFetching' | 'isError' | 'error'
+    >,
+    useSeoMetaOnlyStart: (_versionId: string) => action(),
     useAddSeoKeyword: () => idle(api.add),
     useUpdateSeoKeyword: () => idle(api.update),
     useBulkUpdateSeoKeywords: () => idle(api.bulk),

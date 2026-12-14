@@ -62,8 +62,8 @@ const metaRun = (over: Partial<SeoMetaWrite> = {}): SeoMetaWrite => ({
     updatedAt: '2026-12-04T10:00:00.000Z',
   },
   steps: [
-    { name: 'meta', status: 'done', note: null },
     { name: 'description', status: 'done', note: null },
+    { name: 'meta', status: 'done', note: null },
   ],
   proposal: {
     metaTitle: 'War and Peace by Leo Tolstoy — summary',
@@ -112,10 +112,25 @@ describe('seoMeta texts', () => {
 
   // Решение `F09 | F09-6` Q13: описанию не на что опереться — шаг пропущен без вызова модели,
   // и причина своя, не «нет ключей».
+  it('a description step skipped by a meta-only run says the saved description is kept', () => {
+    const run = metaRun({
+      steps: [
+        { name: 'description', status: 'skipped', note: 'meta_only' },
+        { name: 'meta', status: 'done', note: null },
+      ],
+    });
+    expect(seoMetaStepText(run.steps[0])).toBe(
+      'Version description (Main — description): skipped — meta-only run, the saved description is kept'
+    );
+    expect(seoMetaMissingText(run, 'description')).toBe(
+      'meta-only run, the saved description is kept'
+    );
+  });
+
   it('a description step skipped for no source says so, unlike an empty section', () => {
     const noSource = seoMetaStepText({ name: 'description', status: 'skipped', note: 'no_source' });
     expect(noSource).toBe(
-      'Version description (Main — description): skipped — the version has no description and no summary to write from'
+      'Version description (Main — description): skipped — the version has no description or summary to write from'
     );
     expect(noSource).not.toBe(
       seoMetaStepText({ name: 'description', status: 'skipped', note: 'no_keywords' })
@@ -128,7 +143,7 @@ describe('seoMeta texts', () => {
       proposal: { metaTitle: 'T', metaDescription: 'D', description: null },
     });
     expect(seoMetaMissingText(run, 'description')).toBe(
-      'the version has no description and no summary to write from'
+      'the version has no description or summary to write from'
     );
   });
 
@@ -289,6 +304,103 @@ describe('SeoMetaPanel', () => {
     );
     expect(button('Start').disabled).toBe(true);
     expect(endpoints.start).not.toHaveBeenCalled();
+  });
+
+  // F09-9 п.7b, решение `F09 | F09-9 п.7b` 5а: появилось аудио — только мета, отдельным запуском.
+  it('«Regenerate meta only» starts after its own estimate with metaOnly and re-reads the run', async () => {
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    endpoints.estimate.mockReset().mockResolvedValue({
+      metaKeywords: 5,
+      descriptionKeywords: 0,
+      calls: 1,
+      stageUsd: '0.01000000',
+      suggestedLimitUsd: '0.01500000',
+    });
+    render(<SeoMetaPanel versionId="v1" lang="en" onUse={onUse} />, { wrapper });
+    await waitFor(() => expect(button('Regenerate meta only').disabled).toBe(false));
+    fireEvent.click(button('Regenerate meta only'));
+    expect(
+      await screen.findByText(/Only the meta title and description are written again/)
+    ).toBeTruthy();
+    expect(endpoints.estimate).toHaveBeenCalledWith('v1', true);
+    fireEvent.click(button('Start'));
+    await waitFor(() => expect(endpoints.start).toHaveBeenCalledTimes(1));
+    expect(endpoints.start).toHaveBeenCalledWith('v1', { metaOnly: true });
+    await waitFor(() =>
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: seoCoreQueryKeys.metaRun('v1') })
+    );
+  });
+
+  it('«Regenerate meta only» is off while a run is built; an empty meta section reads in words', async () => {
+    endpoints.read.mockReset().mockResolvedValue({ draft: metaRun({ status: 'building' }) });
+    const { unmount } = render(<SeoMetaPanel versionId="v1" lang="en" onUse={onUse} />, {
+      wrapper,
+    });
+    await waitFor(() => expect(screen.getByTestId('seo-meta-steps')).toBeTruthy());
+    expect(button('Regenerate meta only').disabled).toBe(true);
+    unmount();
+    endpoints.read.mockReset().mockResolvedValue({ draft: null });
+    endpoints.estimate.mockReset().mockRejectedValue(refusal('SEO_META_NO_KEYWORDS'));
+    render(<SeoMetaPanel versionId="v2" lang="en" onUse={onUse} />, { wrapper });
+    await waitFor(() => expect(button('Regenerate meta only').disabled).toBe(false));
+    fireEvent.click(button('Regenerate meta only'));
+    await waitFor(() =>
+      expect(screen.getByRole('dialog').textContent).toContain(
+        'The "Main — meta" section is empty: add keywords to it'
+      )
+    );
+    expect(button('Start').disabled).toBe(true);
+  });
+
+  // Ревью F09-9 п.7b: окно «только мета» тоже предупреждает о замене предложения; пока ход грузится —
+  // кнопка выключена; отказ старта виден и снимается сменой хода (правило рамки `StepRunPanel`).
+  it('«Regenerate meta only» warns that a saved proposal is replaced', async () => {
+    endpoints.read.mockReset().mockResolvedValue({ draft: metaRun() });
+    render(<SeoMetaPanel versionId="v1" lang="en" onUse={onUse} />, { wrapper });
+    await waitFor(() => expect(button('Regenerate meta only').disabled).toBe(false));
+    fireEvent.click(button('Regenerate meta only'));
+    await waitFor(() =>
+      expect(screen.getByRole('dialog').textContent).toContain(
+        'the saved version description stays as it is. The current proposal is replaced.'
+      )
+    );
+    expect(endpoints.estimate).toHaveBeenCalledTimes(1);
+    expect(endpoints.estimate).toHaveBeenCalledWith('v1', true);
+  });
+
+  it('«Regenerate meta only» is off while the main start is sent', async () => {
+    endpoints.start.mockReset().mockReturnValue(new Promise(() => {}));
+    render(<SeoMetaPanel versionId="v1" lang="en" onUse={onUse} />, { wrapper });
+    await waitFor(() => expect(button('Generate meta from core').disabled).toBe(false));
+    fireEvent.click(button('Generate meta from core'));
+    await waitFor(() => expect(button('Start').disabled).toBe(false));
+    fireEvent.click(button('Start'));
+    await waitFor(() => expect(endpoints.start).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(button('Regenerate meta only').disabled).toBe(true));
+  });
+
+  it('«Regenerate meta only» is off while the run loads', async () => {
+    endpoints.read.mockReset().mockReturnValue(new Promise(() => {}));
+    render(<SeoMetaPanel versionId="v1" lang="en" onUse={onUse} />, { wrapper });
+    expect(button('Regenerate meta only').disabled).toBe(true);
+  });
+
+  it('a refused meta-only start shows its reason until the run changes', async () => {
+    endpoints.start.mockReset().mockRejectedValue(refusal('SEO_META_NO_KEYWORDS'));
+    render(<SeoMetaPanel versionId="v1" lang="en" onUse={onUse} />, { wrapper });
+    await waitFor(() => expect(button('Regenerate meta only').disabled).toBe(false));
+    fireEvent.click(button('Regenerate meta only'));
+    await waitFor(() => expect(button('Start').disabled).toBe(false));
+    fireEvent.click(button('Start'));
+    const alert = await screen.findByText(/The "Main — meta" section is empty: add keywords to it/);
+    expect(alert.getAttribute('role')).toBe('alert');
+    endpoints.read.mockReset().mockResolvedValue({ draft: metaRun() });
+    await client.invalidateQueries();
+    await waitFor(() =>
+      expect(
+        screen.queryByText(/The "Main — meta" section is empty: add keywords to it/)
+      ).toBeNull()
+    );
   });
 
   it('a new start over a saved proposal says the proposal is replaced; without one — not', async () => {

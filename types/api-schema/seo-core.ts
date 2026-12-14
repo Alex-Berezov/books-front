@@ -256,7 +256,17 @@ export interface SeoMetaWriteEstimate {
   suggestedLimitUsd: LlmMoney;
 }
 
-export type SeoMetaWriteStepName = 'meta' | 'description';
+/**
+ * Тело старта хода (`StartSeoMetaWriteDto`): лимит и флаг «только мета» — шаг `description` пропущен
+ * с `meta_only`, мета по сохранённому описанию (`F09-9` п.7b, решение `F09 | F09-9 п.7b` 5а).
+ */
+export interface StartSeoMetaWriteRequest {
+  limitUsd?: string;
+  metaOnly?: boolean;
+}
+
+/** Шаги хода по порядку: с `F09-9` п.7b сначала описание, мета — по нему. */
+export type SeoMetaWriteStepName = 'description' | 'meta';
 
 export interface SeoMetaWriteStep {
   name: SeoMetaWriteStepName;

@@ -78,6 +78,15 @@ describe('seoCore endpoints', () => {
     expect(http.post).toHaveBeenCalledWith('/admin/versions/v%2F1/drafts/seo_meta_write', {
       limitUsd: '0.5',
     });
+    // F09-9 п.7b: ход «только мета» — флаг строкой запроса оценки и полем тела старта.
+    await getSeoMetaWriteEstimate('v/1', true);
+    expect(http.get).toHaveBeenLastCalledWith(
+      '/admin/versions/v%2F1/drafts/seo_meta_write/estimate?metaOnly=true'
+    );
+    await startSeoMetaWrite('v/1', { metaOnly: true });
+    expect(http.post).toHaveBeenLastCalledWith('/admin/versions/v%2F1/drafts/seo_meta_write', {
+      metaOnly: true,
+    });
   });
 
   it('moves one keyword with PATCH on the keyword path', async () => {

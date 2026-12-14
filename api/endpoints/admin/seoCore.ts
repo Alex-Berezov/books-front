@@ -21,6 +21,7 @@ import type {
   SeoMetaWrite,
   SeoMetaWriteEstimate,
   SeoMetaWriteState,
+  StartSeoMetaWriteRequest,
   UpdateSeoKeywordRequest,
 } from '@/types/api-schema';
 
@@ -49,10 +50,16 @@ export const startSeoCoreWrite = async (
     data
   );
 
-/** Upper cost estimate of «Generate meta from core»; both sections empty — 409 `SEO_META_NO_KEYWORDS`. */
-export const getSeoMetaWriteEstimate = async (versionId: string): Promise<SeoMetaWriteEstimate> =>
+/**
+ * Upper cost estimate of «Generate meta from core»; both sections empty — 409 `SEO_META_NO_KEYWORDS`.
+ * `metaOnly` — the meta step only (F09-9 7b, decision `F09 | F09-9 п.7b` 5а).
+ */
+export const getSeoMetaWriteEstimate = async (
+  versionId: string,
+  metaOnly = false
+): Promise<SeoMetaWriteEstimate> =>
   httpGetAuth<SeoMetaWriteEstimate>(
-    `/admin/versions/${encodeURIComponent(versionId)}/drafts/seo_meta_write/estimate`
+    `/admin/versions/${encodeURIComponent(versionId)}/drafts/seo_meta_write/estimate${metaOnly ? '?metaOnly=true' : ''}`
   );
 
 /** The latest meta run that is not discarded; `draft: null` — none. */
@@ -63,11 +70,12 @@ export const getSeoMetaWrite = async (versionId: string): Promise<SeoMetaWriteSt
 
 /**
  * Starts the meta run in the background (202): it writes nothing to the version, the editor takes
- * the proposal into the version form. Both sections empty — 409 `SEO_META_NO_KEYWORDS`.
+ * the proposal into the version form. Both sections empty — 409 `SEO_META_NO_KEYWORDS`. `metaOnly` —
+ * the meta step only, from the saved version description (e.g. after audio appeared, owner rule D9).
  */
 export const startSeoMetaWrite = async (
   versionId: string,
-  data: { limitUsd?: string }
+  data: StartSeoMetaWriteRequest
 ): Promise<SeoMetaWrite> =>
   httpPostAuth<SeoMetaWrite>(
     `/admin/versions/${encodeURIComponent(versionId)}/drafts/seo_meta_write`,
