@@ -44,6 +44,7 @@ const REFUSALS: Record<string, string> = {
     'The book text does not fit the analysis model: choose a model with a larger context in LLM settings.',
   AUTO_TEXT_READ_REQUIRED:
     'The version is published, so accepted text goes to the site at once: reload the page, read the text and confirm it.',
+  AUTO_TEXT_MARKED_LATE: 'Accept was refused before the read mark landed: press it again.',
   AUTO_TEXT_NOT_READ:
     'Earlier model text of this tab is not marked read: read it and press Mark as read first.',
 };
@@ -57,6 +58,44 @@ export const refusalCode = (error: unknown): string | null => {
   const code = error instanceof ApiError ? error.data?.code : null;
   return typeof code === 'string' ? code : null;
 };
+
+/** Отказ «текст модели не отмечен прочитанным» (T196): его снимает «Mark as read» (T218). */
+export const AUTO_TEXT_NOT_READ = 'AUTO_TEXT_NOT_READ';
+
+export const isNotReadRefusal = (error: unknown): boolean =>
+  refusalCode(error) === AUTO_TEXT_NOT_READ;
+
+/**
+ * Действующая отметка «прочитано» вкладки — её `readAt`; не отмечено — `null` (T218). Нажатие
+ * «Accept» запоминает её, и отказ «не отмечено» на нажатие до последней отметки устарел.
+ */
+export type MarkEpoch = string | null;
+
+/**
+ * Свой код фронта (не сервера): «Accept» отказал до того, как легла отметка
+ * (решение `T218 | LEGACY-513`).
+ */
+export const AUTO_TEXT_MARKED_LATE = 'AUTO_TEXT_MARKED_LATE';
+
+/**
+ * Отказ на нажатие с отметкой `pressedAt` при действующей `markEpoch`: «не отмечено», пришедшее
+ * к нажатию до последней отметки, в каком бы порядке ни пришли ответы, заменяется своей строкой
+ * «нажмите ещё раз»; прочие отказы и отказ при снятой отметке — как есть (T218).
+ */
+// Тело отказа (принятые пункты, место остановки) сохраняется, меняется только код.
+const markedLate = (error: ApiError): ApiError =>
+  new ApiError({
+    statusCode: error.statusCode,
+    message: error.message,
+    error: error.error,
+    details: error.details,
+    data: { ...error.data, code: AUTO_TEXT_MARKED_LATE },
+  });
+
+export const afterMark = (error: unknown, pressedAt: MarkEpoch, markEpoch: MarkEpoch): unknown =>
+  markEpoch !== null && pressedAt !== markEpoch && isNotReadRefusal(error)
+    ? markedLate(error as ApiError)
+    : error;
 
 export const refusalText = (error: unknown): string => {
   const code = refusalCode(error);

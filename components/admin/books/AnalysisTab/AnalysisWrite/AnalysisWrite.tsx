@@ -17,6 +17,7 @@ import {
   showsSeoCoverage,
   READ_ALL_LABEL,
   useAcceptAll,
+  useMarkEpoch,
   useReadConfirm,
   useWrittenBlocks,
   WriteRunPanel,
@@ -84,6 +85,10 @@ export const AnalysisWrite: FC<AnalysisWriteProps> = ({
     published && ready ? acceptable.map((i) => i.index) : []
   );
   const readAll = useReadConfirm(JSON.stringify(shown));
+  // Отказ «не отмечено» на нажатие до последней «Mark as read» устарел (T218).
+  const markEpoch = useMarkEpoch(versionId, 'analysis_write');
+  // Опубликованная версия: сколько предложений ещё не на экране — «Accept all» закрыт (T218).
+  const notShown = published ? acceptable.length - shown.length : 0;
   const acceptAll = useAcceptAll<AnalysisAcceptAllSkipped, AnalysisWriteItem>({
     kind: 'analysis_write',
     versionId,
@@ -92,6 +97,7 @@ export const AnalysisWrite: FC<AnalysisWriteProps> = ({
     starting: actions.start.isPending,
     // Записанное до отказа тоже в анализе: форма и ядро перечитываются в любом исходе.
     onSettled: onBlocksWritten,
+    markEpoch,
   });
   const allResult = acceptAll.own;
   const saved = { sources: analysis.data?.sources, failed: analysis.isError };
@@ -168,18 +174,18 @@ export const AnalysisWrite: FC<AnalysisWriteProps> = ({
       {run && ready && (acceptable.length > 0 || allResult !== null) && (
         <AcceptAll
           pending={actions.acceptAll.isPending}
-          disabled={
-            isError ||
-            saving ||
-            acceptable.length === 0 ||
-            (published && shown.length < acceptable.length)
-          }
+          disabled={isError || saving || acceptable.length === 0 || notShown > 0}
           readConfirm={
             published
               ? {
                   ...readAll,
                   label: READ_ALL_LABEL,
                 }
+              : null
+          }
+          hint={
+            notShown > 0
+              ? `Accept all opens when every proposal is shown: ${notShown} of ${acceptable.length} not shown yet (still loading, or failed: Retry on its card).`
               : null
           }
           error={allResult?.error ?? null}
@@ -211,6 +217,7 @@ export const AnalysisWrite: FC<AnalysisWriteProps> = ({
               actions={actions}
               onBlocksWritten={onBlocksWritten}
               onDecided={acceptAll.clear}
+              markEpoch={markEpoch}
             />
           ))}
         </div>

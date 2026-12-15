@@ -1,5 +1,5 @@
 import { StrictMode } from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SummaryWrite } from '@/components/admin/books/SummaryTab/SummaryWrite';
 import { SummaryWriteAcceptAll } from '@/components/admin/books/SummaryTab/SummaryWrite/SummaryWriteAcceptAll';
@@ -39,52 +39,81 @@ const hooks = vi.hoisted(() => ({
   actions: {} as Record<string, unknown>,
   /** Вызовы отметки «прочитано» (T184): версия и вид хода. */
   readMark: [] as Array<[string, string]>,
+  /** Отметка «прочитано» на экране (T218): `undefined` — её нет. */
+  readState: undefined as unknown,
+  /** Подписчики отметки: «Mark as read» и «Unmark» мока меняют её и перерисовывают читателей. */
+  readListeners: new Set<() => void>(),
 }));
 
-vi.mock('@/api/hooks', async () => ({
-  // Чистые правила хода и коды — настоящие, мокаются только хуки.
-  ...(await vi.importActual<object>('@/api/hooks/useSummaryWrite')),
-  ...(await vi.importActual<object>('@/api/hooks/draftKeys')),
-  // Отметка «прочитано» (T184) — своя спека `AutoTextReadMark.test.tsx`; здесь её нет на экране.
-  useAutoTextRead: (versionId: string, kind: string) => {
-    hooks.readMark.push([versionId, kind]);
-    return {
-      query: { data: undefined, isError: false, refetch: () => Promise.resolve() },
-      mark: { isPending: false, error: null, mutate: () => undefined, reset: () => undefined },
-      unmark: { isPending: false, error: null, mutate: () => undefined, reset: () => undefined },
-      refreshAfterRun: () => Promise.resolve([]),
-    };
-  },
-  useSummaryWrite: () => ({
-    data: hooks.loading || hooks.loadError ? undefined : { draft: hooks.run },
-    isError: hooks.loadError || hooks.pollError,
-    refetch: hooks.refetch,
-  }),
-  useSummaryWriteActions: () => hooks.actions,
-  useSummaryWriteEstimate: (_v: string, enabled: boolean) => {
-    hooks.estimateEnabled.push(enabled);
-    return {
-      data: enabled ? hooks.estimate : undefined,
-      isError: hooks.estimateError !== null,
-      error: hooks.estimateError,
+vi.mock('@/api/hooks', async () => {
+  const react = await vi.importActual<typeof import('react')>('react');
+  return {
+    // Чистые правила хода и коды — настоящие, мокаются только хуки.
+    ...(await vi.importActual<object>('@/api/hooks/useSummaryWrite')),
+    ...(await vi.importActual<object>('@/api/hooks/draftKeys')),
+    // Отметка «прочитано» (T184) — своя спека `AutoTextReadMark.test.tsx`; здесь её нет на экране.
+    useAutoTextRead: (versionId: string, kind: string) => {
+      hooks.readMark.push([versionId, kind]);
+      const data = react.useSyncExternalStore(
+        (cb: () => void) => {
+          hooks.readListeners.add(cb);
+          return () => void hooks.readListeners.delete(cb);
+        },
+        () => hooks.readState
+      );
+      const set = (next: unknown) => {
+        hooks.readState = next;
+        hooks.readListeners.forEach((l) => l());
+      };
+      const at = '2026-12-15T10:00:00.000Z';
+      return {
+        query: { data, isError: false, refetch: () => Promise.resolve() },
+        mark: {
+          isPending: false,
+          error: null,
+          mutate: () => set({ read: true, autoTextAt: at, readAt: '2026-12-15T11:00:00.000Z' }),
+          reset: () => undefined,
+        },
+        unmark: {
+          isPending: false,
+          error: null,
+          mutate: () => set({ read: false, autoTextAt: at, readAt: null }),
+          reset: () => undefined,
+        },
+        refreshAfterRun: () => Promise.resolve([]),
+      };
+    },
+    useSummaryWrite: () => ({
+      data: hooks.loading || hooks.loadError ? undefined : { draft: hooks.run },
+      isError: hooks.loadError || hooks.pollError,
+      refetch: hooks.refetch,
+    }),
+    useSummaryWriteActions: () => hooks.actions,
+    useSummaryWriteEstimate: (_v: string, enabled: boolean) => {
+      hooks.estimateEnabled.push(enabled);
+      return {
+        data: enabled ? hooks.estimate : undefined,
+        isError: hooks.estimateError !== null,
+        error: hooks.estimateError,
+        isFetching: false,
+      };
+    },
+    useDossierEstimate: (_v: string, enabled: boolean) => ({
+      data: enabled
+        ? {
+            sourceVersionId: 's',
+            chapters: 3,
+            parts: 3,
+            estimateUsd: '0.5',
+            suggestedLimitUsd: '0.75',
+            refusedTooLong: hooks.dossierRefused,
+          }
+        : undefined,
+      isError: false,
       isFetching: false,
-    };
-  },
-  useDossierEstimate: (_v: string, enabled: boolean) => ({
-    data: enabled
-      ? {
-          sourceVersionId: 's',
-          chapters: 3,
-          parts: 3,
-          estimateUsd: '0.5',
-          suggestedLimitUsd: '0.75',
-          refusedTooLong: hooks.dossierRefused,
-        }
-      : undefined,
-    isError: false,
-    isFetching: false,
-  }),
-}));
+    }),
+  };
+});
 
 type Mutation = ReturnType<typeof mutation>;
 type Actions = Record<
@@ -174,6 +203,8 @@ const dialog = () => screen.getByRole('dialog');
 describe('SummaryWrite (F06-3)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    hooks.readState = undefined;
+    hooks.readListeners.clear();
     hooks.run = run();
     hooks.loading = false;
     hooks.loadError = false;
@@ -308,6 +339,102 @@ describe('SummaryWrite (F06-3)', () => {
         expect((await screen.findByRole('alert')).textContent).toMatch(text);
       }
     );
+
+    it('a held refusal is dropped when the section left the proposals and came back as a new one (T218)', async () => {
+      const { rerender } = render(published());
+      actions().accept.mutateAsync.mockRejectedValueOnce(conflict({ code: 'AUTO_TEXT_NOT_READ' }));
+      fireEvent.click(checkbox(ONE));
+      fireEvent.click(button('Accept'));
+      expect(await screen.findByRole('alert')).toBeInTheDocument();
+      hooks.run = run({ items: [item({ outcome: 'accepted' })] });
+      rerender(published());
+      hooks.run = run({ items: [item({ html: '<p>New text.</p>', print: 'print-new' })] });
+      rerender(published());
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('after Mark as read the «not read» refusal of the card and of Accept all says to press again (T218)', async () => {
+      hooks.readState = { read: false, autoTextAt: '2026-12-15T10:00:00.000Z', readAt: null };
+      render(published());
+      actions().accept.mutateAsync.mockRejectedValueOnce(conflict({ code: 'AUTO_TEXT_NOT_READ' }));
+      fireEvent.click(checkbox(ONE));
+      fireEvent.click(button('Accept'));
+      expect((await screen.findByRole('alert')).textContent).toMatch(/Mark as read/);
+      actions().acceptAll.mutateAsync.mockRejectedValueOnce(
+        conflict({ code: 'AUTO_TEXT_NOT_READ' })
+      );
+      fireEvent.click(checkbox(ALL));
+      fireEvent.click(button('Accept all'));
+      await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(2));
+      fireEvent.click(button('Mark as read'));
+      const texts = screen.getAllByRole('alert').map((a) => a.textContent);
+      expect(texts).toHaveLength(2);
+      texts.forEach((t) => expect(t).toMatch(/press it again/));
+      // «Unmark»: отметки нет — отказ снова о ней.
+      fireEvent.click(button('Unmark'));
+      screen.getAllByRole('alert').forEach((a) => expect(a.textContent).toMatch(/Mark as read/));
+    });
+
+    it('after Mark as read a stopped «Accept all» still names the sections it accepted (T218)', async () => {
+      hooks.readState = { read: false, autoTextAt: '2026-12-15T10:00:00.000Z', readAt: null };
+      hooks.run = run({ items: [item(), full()] });
+      render(published());
+      actions().acceptAll.mutateAsync.mockRejectedValueOnce(
+        conflict({ code: 'AUTO_TEXT_NOT_READ', acceptedIndexes: [4] })
+      );
+      fireEvent.click(checkbox(ALL));
+      fireEvent.click(button('Accept all'));
+      expect(await screen.findByText(/Already accepted/)).toBeInTheDocument();
+      fireEvent.click(button('Mark as read'));
+      expect(screen.getByText(/Already accepted/)).toBeInTheDocument();
+      expect(screen.getByRole('alert').textContent).toMatch(/press it again/);
+    });
+
+    it('Mark as read keeps a held refusal other than «not read» (T218)', async () => {
+      hooks.readState = { read: false, autoTextAt: '2026-12-15T10:00:00.000Z', readAt: null };
+      render(published());
+      actions().accept.mutateAsync.mockRejectedValueOnce(
+        conflict({ code: 'AUTO_TEXT_READ_REQUIRED' })
+      );
+      fireEvent.click(checkbox(ONE));
+      fireEvent.click(button('Accept'));
+      expect((await screen.findByRole('alert')).textContent).toMatch(/reload the page/);
+      fireEvent.click(button('Mark as read'));
+      expect(screen.getByRole('alert').textContent).toMatch(/reload the page/);
+    });
+
+    it.each(['accept', 'acceptAll'] as const)(
+      'a «not read» answer of %s that comes after Mark as read landed says to press again (T218)',
+      async (action) => {
+        hooks.readState = { read: false, autoTextAt: '2026-12-15T10:00:00.000Z', readAt: null };
+        let refuse: (e: unknown) => void = () => undefined;
+        actions()[action].mutateAsync.mockImplementationOnce(
+          () => new Promise((_resolve, reject) => (refuse = reject))
+        );
+        render(published());
+        fireEvent.click(checkbox(action === 'accept' ? ONE : ALL));
+        fireEvent.click(button(action === 'accept' ? 'Accept' : 'Accept all'));
+        fireEvent.click(button('Mark as read'));
+        await act(async () => {
+          refuse(conflict({ code: 'AUTO_TEXT_NOT_READ' }));
+          await Promise.resolve();
+        });
+        expect((await screen.findByRole('alert')).textContent).toMatch(/press it again/);
+      }
+    );
+
+    it('Mark as read keeps a refusal of Accept all other than «not read» (T218)', async () => {
+      hooks.readState = { read: false, autoTextAt: '2026-12-15T10:00:00.000Z', readAt: null };
+      render(published());
+      actions().acceptAll.mutateAsync.mockRejectedValueOnce(
+        conflict({ code: 'AUTO_TEXT_READ_REQUIRED' })
+      );
+      fireEvent.click(checkbox(ALL));
+      fireEvent.click(button('Accept all'));
+      expect((await screen.findByRole('alert')).textContent).toMatch(/reload the page/);
+      fireEvent.click(button('Mark as read'));
+      expect(screen.getByRole('alert').textContent).toMatch(/reload the page/);
+    });
 
     it('an unpublished version has no boxes', () => {
       view();

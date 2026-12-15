@@ -1,5 +1,5 @@
 export { AcceptAll, AcceptAllOutcome } from './AcceptAll';
-export { AutoTextReadMark } from './AutoTextReadMark';
+export { AutoTextReadMark, useMarkEpoch } from './AutoTextReadMark';
 export { BlockItemCard } from './BlockItemCard';
 export type { ProposalContent } from './BlockItemCard';
 export { BlockConflict } from './BlockConflict';

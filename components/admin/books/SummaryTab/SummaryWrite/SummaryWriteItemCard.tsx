@@ -7,7 +7,12 @@ import {
   useDraftItemAction,
   useReadConfirm,
 } from '@/components/admin/books/ContentDraft';
-import { refusalCode } from '@/components/admin/books/ContentDraft/contentDraft.utils';
+import {
+  AUTO_TEXT_NOT_READ,
+  afterMark,
+  refusalCode,
+  type MarkEpoch,
+} from '@/components/admin/books/ContentDraft/contentDraft.utils';
 import { ConfirmDialog } from '@/components/admin/shared';
 import type { SummaryWriteActions } from '@/api/hooks';
 import type { SupportedLang } from '@/lib/i18n/lang';
@@ -42,10 +47,15 @@ export interface SummaryWriteItemCardProps {
   onFieldsWritten: (fields: SummaryWriteField[]) => void;
   /** «Accept» или «Discard» этого текста лёг: прежний отказ «Accept all» больше не про этот ход. */
   onDecided: () => void;
+  /**
+   * Счётчик «Mark as read» панели: удержанный отказ «не отмечено», полученный до отметки,
+   * с ним снимается (T218).
+   */
+  markEpoch: MarkEpoch;
 }
 
 /** Отказы, которые не снимает перечитанный ход (T196). */
-const HELD_REFUSALS = ['SUMMARY_PROPOSAL_CHANGED', 'AUTO_TEXT_READ_REQUIRED', 'AUTO_TEXT_NOT_READ'];
+const HELD_REFUSALS = ['SUMMARY_PROPOSAL_CHANGED', 'AUTO_TEXT_READ_REQUIRED', AUTO_TEXT_NOT_READ];
 
 /**
  * Текст хода «Write Summary» (F06 `product.md` §4-§5): отметка проверки, судьба текста,
@@ -63,11 +73,20 @@ export const SummaryWriteItemCard: FC<SummaryWriteItemCardProps> = ({
   actions,
   onFieldsWritten,
   onDecided,
+  markEpoch,
 }) => {
   // Отказ — к тому тексту, на который ответил: новый текст или его судьба отказ снимают.
   const { busy, error: failure, act } = useDraftItemAction(`${item.outcome}|${item.html}`);
-  // Отказы T196 приходят уже к другому тексту или судьбе (ход перечитан): держатся до следующего действия.
-  const [heldRefusal, setHeldRefusal] = useState<unknown>(null);
+  // Отказы T196 приходят к перечитанному ходу: держатся до следующего действия или ухода раздела
+  // из предложений (T218).
+  const [held, setHeld] = useState<{ error: unknown; epoch: MarkEpoch } | null>(null);
+  const setHeldRefusal = (error: unknown) =>
+    setHeld(error === null ? null : { error, epoch: markEpoch });
+  // Раздел ушёл из предложений (принят или отброшен, в том числе в другой вкладке):
+  // удержанный отказ не про новый текст (T218).
+  const heldRefusal = held && isPending(item) ? afterMark(held.error, held.epoch, markEpoch) : null;
+  // Сброс при рендере намеренно (не эффект): иначе снятый отказ был бы виден ещё кадр.
+  if (held && !isPending(item)) setHeld(null);
   const run: typeof act = (action, onError) => {
     setHeldRefusal(null);
     return act(action, onError);

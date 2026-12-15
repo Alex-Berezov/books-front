@@ -1,13 +1,13 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { isRegenRunning } from '@/api/hooks';
 import type { ItemResumeProps } from './ItemResume';
 import type { SupportedLang } from '@/lib/i18n/lang';
 import type { SummaryWriteReview } from '@/types/api-schema';
 import { BlockConflict } from './BlockConflict';
 import styles from './ContentDraft.module.scss';
-import { isNothingToAdd, isPending } from './contentDraft.utils';
+import { afterMark, isNothingToAdd, isPending, type MarkEpoch } from './contentDraft.utils';
 import { DraftItemCard, useDraftItemAction, type DraftCardItem } from './DraftItemCard';
 import { ItemCheck } from './ItemCheck';
 import { useReadConfirm } from './ReadConfirm';
@@ -99,6 +99,11 @@ export interface BlockItemCardProps<I extends BlockCardItem, V extends { print: 
   onAccepted?: () => void;
   /** «Accept» или «Discard» лёг: прежний итог «Accept all» больше не про этот ход. */
   onDecided: () => void;
+  /**
+   * Счётчик «Mark as read» панели: отказ «не отмечено», полученный до отметки,
+   * с ним снимается (T218).
+   */
+  markEpoch?: MarkEpoch;
   /** Содержимое предложения и что к нему (источники, «Verify facts») — правило своего хода. */
   content: (content: ProposalContent<V>) => ReactNode;
 }
@@ -131,9 +136,14 @@ export const BlockItemCard = <I extends BlockCardItem, V extends { print: string
   onActionError,
   onAccepted,
   onDecided,
+  markEpoch = null,
   content,
 }: BlockItemCardProps<I, V>) => {
-  const { busy, error, act } = useDraftItemAction(`${item.outcome}|${item.regenerating}`);
+  const { busy, error: failure, act } = useDraftItemAction(`${item.outcome}|${item.regenerating}`);
+  // Отметка «прочитано» легла после нажатия: снимается только её отказ «не отмечено»,
+  // прочие остаются (T218).
+  const [pressedAt, setPressedAt] = useState(markEpoch);
+  const error = afterMark(failure, pressedAt, markEpoch);
   const wanted = ready && isPending(item) && !item.regenerating;
   const proposal = useProposal(runId, item.index, wanted);
   const fresh = wanted && proposal.data !== undefined && !proposal.isFetching && !proposal.isError;
@@ -143,11 +153,13 @@ export const BlockItemCard = <I extends BlockCardItem, V extends { print: string
   const vars = { id: runId, index: item.index };
   const id = `${idPrefix}-${item.index}`;
 
-  const run = (action: () => Promise<unknown>) =>
-    act(action, (e) => {
+  const run = (action: () => Promise<unknown>) => {
+    setPressedAt(markEpoch);
+    return act(action, (e) => {
       onActionError?.(e);
       return false;
     });
+  };
   const accept = async () => {
     // Без показанного предложения принимать нечего: иначе запрос ушёл бы без сверки отпечатка.
     if (!fresh || proposal.data === undefined) return;

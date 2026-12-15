@@ -5,6 +5,8 @@ import {
   droppedSourceText,
   dossierEstimateText,
   failureReason,
+  isNotReadRefusal,
+  afterMark,
   refusalText,
   skippedOfError,
 } from '@/components/admin/books/ContentDraft/contentDraft.utils';
@@ -106,6 +108,46 @@ describe('contentDraft.utils', () => {
 });
 
 // F08-4b: вид хода по форме ответа общей ручки и разбор обрыва «Accept all» — одни на все ходы.
+describe('isNotReadRefusal (T218)', () => {
+  const refusal = (code: string) =>
+    new ApiError({ statusCode: 409, message: 'conflict', data: { code } as never });
+  it('only AUTO_TEXT_NOT_READ: other codes, plain errors and null are not it', () => {
+    expect(isNotReadRefusal(refusal('AUTO_TEXT_NOT_READ'))).toBe(true);
+    expect(isNotReadRefusal(refusal('AUTO_TEXT_READ_REQUIRED'))).toBe(false);
+    expect(isNotReadRefusal(new Error('AUTO_TEXT_NOT_READ'))).toBe(false);
+    expect(isNotReadRefusal(null)).toBe(false);
+  });
+
+  it('afterMark: «not read» to a press before the last valid mark becomes «press it again»', () => {
+    const late = afterMark(refusal('AUTO_TEXT_NOT_READ'), null, 'r1');
+    expect(refusalText(late)).toBe(
+      'Accept was refused before the read mark landed: press it again.'
+    );
+    // Та же отметка, снятая отметка или другой отказ — как есть.
+    const same = refusal('AUTO_TEXT_NOT_READ');
+    expect(afterMark(same, 'r1', 'r1')).toBe(same);
+    expect(afterMark(same, 'r1', null)).toBe(same);
+    // Отметили, сняли, отметили снова: нажатие при прежней отметке — тоже до последней.
+    expect(refusalText(afterMark(same, 'r1', 'r2'))).toMatch(/press it again/);
+    // Тело отказа (принятые, место остановки) сохраняется — меняется только код.
+    const stopped = new ApiError({
+      statusCode: 409,
+      message: 'stopped',
+      details: [{ field: 'items', message: 'm' }],
+      data: { code: 'AUTO_TEXT_NOT_READ', acceptedIndexes: [4], stoppedIndex: 2 },
+    });
+    const kept = afterMark(stopped, null, 'r1') as ApiError;
+    expect(kept).toMatchObject({
+      statusCode: 409,
+      message: 'stopped',
+      details: [{ field: 'items', message: 'm' }],
+      data: { code: 'AUTO_TEXT_MARKED_LATE', acceptedIndexes: [4], stoppedIndex: 2 },
+    });
+    const other = refusal('AUTO_TEXT_READ_REQUIRED');
+    expect(afterMark(other, null, 'r1')).toBe(other);
+  });
+});
+
 describe('contentDraftKindOf', () => {
   const as = (body: object) => body as unknown as ContentDraftRun;
 

@@ -48,55 +48,84 @@ const hooks = vi.hoisted(() => ({
   actions: {} as Record<string, unknown>,
   /** Вызовы отметки «прочитано» (T184): версия и вид хода. */
   readMark: [] as Array<[string, string]>,
+  /** Отметка «прочитано» на экране (T218): `undefined` — её нет. */
+  readState: undefined as unknown,
+  /** Подписчики отметки: «Mark as read» и «Unmark» мока меняют её и перерисовывают читателей. */
+  readListeners: new Set<() => void>(),
 }));
 
-vi.mock('@/api/hooks', async () => ({
-  ...(await vi.importActual<object>('@/api/hooks/draftKeys')),
-  // Отметка «прочитано» (T184) — своя спека `AutoTextReadMark.test.tsx`; здесь её нет на экране.
-  useAutoTextRead: (versionId: string, kind: string) => {
-    hooks.readMark.push([versionId, kind]);
-    return {
-      query: { data: undefined, isError: false, refetch: () => Promise.resolve() },
-      mark: { isPending: false, error: null, mutate: () => undefined, reset: () => undefined },
-      unmark: { isPending: false, error: null, mutate: () => undefined, reset: () => undefined },
-      refreshAfterRun: () => Promise.resolve([]),
-    };
-  },
-  useAnalysisWrite: () => ({
-    data: hooks.runError ? undefined : { draft: hooks.run },
-    isError: hooks.runError,
-    refetch: hooks.refetch,
-  }),
-  useAnalysisWriteActions: () => hooks.actions,
-  useAnalysisWriteEstimate: (_v: string, enabled: boolean) => ({
-    data: enabled ? hooks.estimate : undefined,
-    isError: false,
-    error: null,
-    isFetching: false,
-  }),
-  useAnalysisWriteProposal: (_run: string, index: number, enabled: boolean) => {
-    hooks.proposalEnabled.push([index, enabled]);
-    const error = enabled ? (hooks.proposalErrors[index] ?? null) : null;
-    return {
-      data: enabled ? hooks.proposals[index] : undefined,
-      error,
-      isError: error !== null,
-      isFetching: enabled && hooks.fetching.includes(index),
-      refetch: hooks.refetchProposal,
-    };
-  },
-  // Как настоящий: только загруженное и не перечитываемое.
-  useShownAnalysisProposals: (_run: string, indexes: number[]) =>
-    indexes.flatMap((index) => {
-      const shown = hooks.proposals[index] as { print: string } | undefined;
-      return shown && !hooks.fetching.includes(index) ? [{ index, print: shown.print }] : [];
+vi.mock('@/api/hooks', async () => {
+  const react = await vi.importActual<typeof import('react')>('react');
+  return {
+    ...(await vi.importActual<object>('@/api/hooks/draftKeys')),
+    // Отметка «прочитано» (T184) — своя спека `AutoTextReadMark.test.tsx`; здесь её нет на экране.
+    useAutoTextRead: (versionId: string, kind: string) => {
+      hooks.readMark.push([versionId, kind]);
+      const data = react.useSyncExternalStore(
+        (cb: () => void) => {
+          hooks.readListeners.add(cb);
+          return () => void hooks.readListeners.delete(cb);
+        },
+        () => hooks.readState
+      );
+      const set = (next: unknown) => {
+        hooks.readState = next;
+        hooks.readListeners.forEach((l) => l());
+      };
+      const at = '2026-12-15T10:00:00.000Z';
+      return {
+        query: { data, isError: false, refetch: () => Promise.resolve() },
+        mark: {
+          isPending: false,
+          error: null,
+          mutate: () => set({ read: true, autoTextAt: at, readAt: '2026-12-15T11:00:00.000Z' }),
+          reset: () => undefined,
+        },
+        unmark: {
+          isPending: false,
+          error: null,
+          mutate: () => set({ read: false, autoTextAt: at, readAt: null }),
+          reset: () => undefined,
+        },
+        refreshAfterRun: () => Promise.resolve([]),
+      };
+    },
+    useAnalysisWrite: () => ({
+      data: hooks.runError ? undefined : { draft: hooks.run },
+      isError: hooks.runError,
+      refetch: hooks.refetch,
     }),
-  useBookAnalysis: () => ({
-    data: hooks.analysisError ? undefined : hooks.analysis,
-    isError: hooks.analysisError,
-  }),
-  useDossierEstimate: () => ({ data: undefined, isError: false, isFetching: false }),
-}));
+    useAnalysisWriteActions: () => hooks.actions,
+    useAnalysisWriteEstimate: (_v: string, enabled: boolean) => ({
+      data: enabled ? hooks.estimate : undefined,
+      isError: false,
+      error: null,
+      isFetching: false,
+    }),
+    useAnalysisWriteProposal: (_run: string, index: number, enabled: boolean) => {
+      hooks.proposalEnabled.push([index, enabled]);
+      const error = enabled ? (hooks.proposalErrors[index] ?? null) : null;
+      return {
+        data: enabled ? hooks.proposals[index] : undefined,
+        error,
+        isError: error !== null,
+        isFetching: enabled && hooks.fetching.includes(index),
+        refetch: hooks.refetchProposal,
+      };
+    },
+    // Как настоящий: только загруженное и не перечитываемое.
+    useShownAnalysisProposals: (_run: string, indexes: number[]) =>
+      indexes.flatMap((index) => {
+        const shown = hooks.proposals[index] as { print: string } | undefined;
+        return shown && !hooks.fetching.includes(index) ? [{ index, print: shown.print }] : [];
+      }),
+    useBookAnalysis: () => ({
+      data: hooks.analysisError ? undefined : hooks.analysis,
+      isError: hooks.analysisError,
+    }),
+    useDossierEstimate: () => ({ data: undefined, isError: false, isFetching: false }),
+  };
+});
 
 type Mutation = ReturnType<typeof mutation>;
 const actions = () =>
@@ -255,6 +284,8 @@ const button = (name: string) => screen.getByRole('button', { name });
 describe('AnalysisWrite (F07-3a)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    hooks.readState = undefined;
+    hooks.readListeners.clear();
     hooks.run = run();
     hooks.runError = false;
     hooks.refetch = vi.fn();
@@ -368,6 +399,125 @@ describe('AnalysisWrite (F07-3a)', () => {
       expect(await screen.findByText(/proposal changed/i)).toBeInTheDocument();
     }
   );
+
+  it('a published version: Accept all says why it is closed - how many proposals are not shown yet (T218)', () => {
+    hooks.run = run({ items: [item(), item({ index: 1, target: 'titleMeaning' })] });
+    const published = () => (
+      <AnalysisWrite
+        versionId="v1"
+        lang="en"
+        published
+        onBlocksWritten={onBlocksWritten}
+        core={coreState}
+        saving={false}
+      />
+    );
+    const { rerender } = render(published());
+    expect(screen.getByText(/1 of 2 not shown yet/)).toBeInTheDocument();
+    hooks.proposals = { ...hooks.proposals, 1: value({ text: 'Title', print: 'print-t' }) };
+    rerender(published());
+    expect(screen.queryByText(/not shown yet/)).toBeNull();
+  });
+
+  it('after Mark as read the «not read» refusal of the card and of Accept all says to press again (T218)', async () => {
+    hooks.readState = { read: false, autoTextAt: '2026-12-15T10:00:00.000Z', readAt: null };
+    const notRead = () =>
+      new ApiError({
+        statusCode: 409,
+        message: 'conflict',
+        data: { code: 'AUTO_TEXT_NOT_READ' } as never,
+      });
+    view();
+    actions().accept.mutateAsync.mockRejectedValueOnce(notRead());
+    fireEvent.click(button('Accept'));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Mark as read/);
+    actions().acceptAll.mutateAsync.mockRejectedValueOnce(notRead());
+    fireEvent.click(button('Accept all'));
+    await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(2));
+    const texts = () => screen.getAllByRole('alert').map((a) => a.textContent);
+    fireEvent.click(button('Mark as read'));
+    expect(texts()).toEqual([
+      'Accept was refused before the read mark landed: press it again.',
+      'Accept was refused before the read mark landed: press it again.',
+    ]);
+    // «Unmark»: отметки нет — отказ снова о ней.
+    fireEvent.click(button('Unmark'));
+    texts().forEach((t) => expect(t).toMatch(/Mark as read/));
+  });
+
+  it('an unpublished version: no hint at Accept all (T218)', () => {
+    hooks.run = run({ items: [item(), item({ index: 1, target: 'titleMeaning' })] });
+    view();
+    expect(screen.queryByText(/not shown yet/)).toBeNull();
+  });
+
+  it('Mark as read keeps refusals other than «not read» (T218)', async () => {
+    hooks.readState = { read: false, autoTextAt: '2026-12-15T10:00:00.000Z', readAt: null };
+    const required = () =>
+      new ApiError({
+        statusCode: 409,
+        message: 'conflict',
+        data: { code: 'AUTO_TEXT_READ_REQUIRED' } as never,
+      });
+    view();
+    actions().accept.mutateAsync.mockRejectedValueOnce(required());
+    fireEvent.click(button('Accept'));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/reload the page/);
+    fireEvent.click(button('Mark as read'));
+    expect(screen.getByRole('alert').textContent).toMatch(/reload the page/);
+    actions().acceptAll.mutateAsync.mockRejectedValueOnce(required());
+    fireEvent.click(button('Accept all'));
+    // Отказ карточки остаётся, рядом — отказ «Accept all».
+    await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(2));
+    const alerts = screen.getAllByRole('alert');
+    expect(alerts).toHaveLength(2);
+    alerts.forEach((a) => expect(a.textContent).toMatch(/reload the page/));
+  });
+
+  it.each(['accept', 'acceptAll'] as const)(
+    'a «not read» answer of %s that comes after Mark as read landed says to press again (T218)',
+    async (action) => {
+      hooks.readState = { read: false, autoTextAt: '2026-12-15T10:00:00.000Z', readAt: null };
+      let refuse: (e: unknown) => void = () => undefined;
+      actions()[action].mutateAsync.mockImplementationOnce(
+        () => new Promise((_resolve, reject) => (refuse = reject))
+      );
+      view();
+      fireEvent.click(button(action === 'accept' ? 'Accept' : 'Accept all'));
+      fireEvent.click(button('Mark as read'));
+      await act(async () => {
+        refuse(
+          new ApiError({
+            statusCode: 409,
+            message: 'conflict',
+            data: { code: 'AUTO_TEXT_NOT_READ' } as never,
+          })
+        );
+        await Promise.resolve();
+      });
+      expect((await screen.findByRole('alert')).textContent).toMatch(/press it again/);
+    }
+  );
+
+  it('after Mark as read a stopped «Accept all» still names its skipped blocks (T218)', async () => {
+    hooks.readState = { read: false, autoTextAt: '2026-12-15T10:00:00.000Z', readAt: null };
+    actions().acceptAll.mutateAsync.mockRejectedValueOnce(
+      new ApiError({
+        statusCode: 409,
+        message: 'conflict',
+        data: {
+          code: 'AUTO_TEXT_NOT_READ',
+          skipped: [{ index: 0, code: 'ANALYSIS_PROPOSAL_CHANGED' }],
+        } as never,
+      })
+    );
+    view();
+    fireEvent.click(button('Accept all'));
+    expect(await screen.findByText(/proposal changed/i)).toBeInTheDocument();
+    fireEvent.click(button('Mark as read'));
+    expect(screen.getByText(/proposal changed/i)).toBeInTheDocument();
+    expect(screen.getByRole('alert').textContent).toMatch(/press it again/);
+  });
 
   it('the read mark of this tab asks for the analysis_write kind of this version (T184)', () => {
     hooks.readMark.length = 0;

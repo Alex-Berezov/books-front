@@ -72,6 +72,8 @@ export interface AcceptAllProps<S extends Skipped, I extends Skipped> extends Om
   disabled: boolean;
   /** Опубликованная версия: отметка «прочитано» с подписью (T196); `null` — не нужна. */
   readConfirm?: Omit<ReadConfirmProps, 'disabled'> | null;
+  /** Почему кнопка закрыта, когда это не очевидно с экрана. */
+  hint?: ReactNode;
   onAcceptAll: () => void;
 }
 
@@ -83,6 +85,7 @@ export const AcceptAll = <S extends Skipped, I extends Skipped>({
   pending,
   disabled,
   readConfirm = null,
+  hint = null,
   onAcceptAll,
   ...outcome
 }: AcceptAllProps<S, I>): ReactNode => (
@@ -98,6 +101,7 @@ export const AcceptAll = <S extends Skipped, I extends Skipped>({
         Accept all
       </Button>
     </div>
+    {hint && <p className={styles.hint}>{hint}</p>}
     <AcceptAllOutcome {...outcome} actionable />
   </>
 );

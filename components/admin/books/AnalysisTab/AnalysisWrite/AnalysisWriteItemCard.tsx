@@ -3,6 +3,7 @@
 import type { FC } from 'react';
 import { useAnalysisWriteProposal, type AnalysisWriteActions } from '@/api/hooks';
 import { BlockItemCard } from '@/components/admin/books/ContentDraft';
+import type { MarkEpoch } from '@/components/admin/books/ContentDraft/contentDraft.utils';
 import type { SupportedLang } from '@/lib/i18n/lang';
 import type { AnalysisWriteItem } from '@/types/api-schema';
 import {
@@ -36,6 +37,8 @@ export interface AnalysisWriteItemCardProps {
   onBlocksWritten: () => void;
   /** «Accept» или «Discard» этого блока лёг: прежний итог «Accept all» больше не про этот ход. */
   onDecided: () => void;
+  /** Счётчик «Mark as read» панели (T218): см. `BlockItemCardProps.markEpoch`. */
+  markEpoch: MarkEpoch;
 }
 
 const OUTCOME_TEXT: Partial<Record<AnalysisWriteItem['outcome'], string>> = {
@@ -69,6 +72,7 @@ export const AnalysisWriteItemCard: FC<AnalysisWriteItemCardProps> = ({
   actions,
   onBlocksWritten,
   onDecided,
+  markEpoch,
 }) => (
   <BlockItemCard
     runId={runId}
@@ -95,6 +99,7 @@ export const AnalysisWriteItemCard: FC<AnalysisWriteItemCardProps> = ({
     }}
     onAccepted={onBlocksWritten}
     onDecided={onDecided}
+    markEpoch={markEpoch}
     content={(content) => (
       <ItemContent item={item} content={content} runSources={runSources} saved={saved} />
     )}

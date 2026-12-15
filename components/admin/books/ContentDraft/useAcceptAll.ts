@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AcceptAllItemsRequest, ContentDraftAcceptAll } from '@/types/api-schema';
 import {
+  AUTO_TEXT_NOT_READ,
   contentDraftKindOf,
+  afterMark,
   refusalCode,
   skippedOfError,
   type ContentDraftKind,
+  type MarkEpoch,
 } from './contentDraft.utils';
 
 /** Ходы, у которых «Accept all» называет пропущенные пункты (`skipped`): анализ и мир; у ходов SEO и FAQ предложений нет. */
@@ -20,7 +23,7 @@ const NOT_READY: Record<AcceptAllKind, string> = {
 };
 
 /** 409 о подтверждении и отметке «прочитано» опубликованной версии: тоже обрывают проход (T196). */
-const AUTO_TEXT_STOPS = ['AUTO_TEXT_READ_REQUIRED', 'AUTO_TEXT_NOT_READ'];
+const AUTO_TEXT_STOPS = ['AUTO_TEXT_READ_REQUIRED', AUTO_TEXT_NOT_READ];
 
 /** Ход, как его видит «Accept all». */
 interface AcceptAllRun<I> {
@@ -35,6 +38,8 @@ export interface AcceptAllResult<S, I, R extends AcceptAllRun<I> = AcceptAllRun<
   /** Ход на момент нажатия: перечитанным может прийти другой, а имена пропущенных — из этого. */
   run: R;
   error: unknown;
+  /** Счётчик «Mark as read» на момент нажатия (T218). */
+  pressedAt: MarkEpoch;
   skipped: S[];
   items: I[];
 }
@@ -51,6 +56,8 @@ export interface AcceptAllOptions<I, R extends AcceptAllRun<I>> {
   starting: boolean;
   /** Проход окончен в любом исходе: записанное до отказа тоже легло (анализ перечитывает форму). */
   onSettled?: () => void;
+  /** Счётчик «Mark as read» (`useMarkEpoch`): отказ «не отмечено» до отметки скрыт. */
+  markEpoch?: MarkEpoch;
 }
 
 /**
@@ -65,6 +72,7 @@ export const useAcceptAll = <S, I, R extends AcceptAllRun<I> = AcceptAllRun<I>>(
   acceptAll,
   starting,
   onSettled,
+  markEpoch = null,
 }: AcceptAllOptions<I, R>) => {
   const [result, setResult] = useState<AcceptAllResult<S, I, R> | null>(null);
   const notReady = NOT_READY[kind];
@@ -82,10 +90,11 @@ export const useAcceptAll = <S, I, R extends AcceptAllRun<I> = AcceptAllRun<I>>(
     if (result && status === 'ready' && result.runId !== runId) setResult(null);
   }, [result, status, runId]);
 
-  const own = result && result.runId === runId ? result : null;
+  // Отказ «не отмечено» на нажатие до последней отметки — своей строкой «нажмите ещё раз» (T218).
+  const live = result && { ...result, error: afterMark(result.error, result.pressedAt, markEpoch) };
+  const own = live && live.runId === runId ? live : null;
   // У готового хода итог показывает свой блок; над чужим готовым ходом обрыв уже не про него.
-  const stopped =
-    result && refusalCode(result.error) === notReady && status !== 'ready' ? result : null;
+  const stopped = live && refusalCode(live.error) === notReady && status !== 'ready' ? live : null;
 
   /** `confirm` — показанные предложения с «прочитано» (опубликованная версия, T196). */
   const accept = async (confirm: AcceptAllItemsRequest = {}) => {
@@ -94,6 +103,7 @@ export const useAcceptAll = <S, I, R extends AcceptAllRun<I> = AcceptAllRun<I>>(
     const calledFor = versionId;
     // Ответ, пришедший после смены версии, про прежнюю версию: на новую его не кладём.
     const pressedOn = run;
+    const pressedAt = markEpoch;
     const settle = (next: AcceptAllResult<S, I, R>) => {
       if (versionRef.current === calledFor) setResult(next);
     };
@@ -105,6 +115,7 @@ export const useAcceptAll = <S, I, R extends AcceptAllRun<I> = AcceptAllRun<I>>(
       settle({
         runId: run.id,
         run: pressedOn,
+        pressedAt,
         error: null,
         skipped: answer?.skipped ?? [],
         items: answer?.items ?? run.items,
@@ -113,6 +124,7 @@ export const useAcceptAll = <S, I, R extends AcceptAllRun<I> = AcceptAllRun<I>>(
       settle({
         runId: run.id,
         run: pressedOn,
+        pressedAt,
         error,
         skipped: skippedOfError<S>(error, notReady, ...AUTO_TEXT_STOPS),
         items: run.items,

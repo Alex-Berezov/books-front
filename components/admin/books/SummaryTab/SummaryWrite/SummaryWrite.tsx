@@ -6,9 +6,14 @@ import {
   AutoTextReadMark,
   SeoCoverageSummary,
   showsSeoCoverage,
+  useMarkEpoch,
   useReadConfirm,
   WriteRunPanel,
 } from '@/components/admin/books/ContentDraft';
+import {
+  afterMark,
+  type MarkEpoch,
+} from '@/components/admin/books/ContentDraft/contentDraft.utils';
 import type { SupportedLang } from '@/lib/i18n/lang';
 import type { SummaryWriteItem } from '@/types/api-schema';
 import styles from './SummaryWrite.module.scss';
@@ -58,8 +63,13 @@ export const SummaryWrite: FC<SummaryWriteProps> = ({
   const [acceptAllError, setAcceptAllError] = useState<{
     runId: string;
     error: unknown;
+    /** Счётчик «Mark as read» на момент нажатия (T218). */
+    pressedAt: MarkEpoch;
     items: SummaryWriteItem[];
   } | null>(null);
+
+  // Отказ «не отмечено» на нажатие до последней «Mark as read» устарел (T218).
+  const markEpoch = useMarkEpoch(versionId, 'summary_write');
 
   const run = data?.draft ?? null;
   const ready = run?.status === 'ready';
@@ -69,12 +79,20 @@ export const SummaryWrite: FC<SummaryWriteProps> = ({
   const shown = acceptable.map(({ index, print }) => ({ index, print }));
   const readAll = useReadConfirm(JSON.stringify(shown));
   const waitsFor = ready ? fullWaitsFor(items) : null;
-  const allFailure = acceptAllError && acceptAllError.runId === run?.id ? acceptAllError : null;
+  // Отказ «не отмечено» на нажатие до последней отметки — строкой «нажмите ещё раз» (T218).
+  const allFailure =
+    acceptAllError && acceptAllError.runId === run?.id
+      ? {
+          ...acceptAllError,
+          error: afterMark(acceptAllError.error, acceptAllError.pressedAt, markEpoch),
+        }
+      : null;
 
   useWrittenFields(versionId, data?.draft, actions.refreshFields, onFieldsWritten);
   const acceptAll = async () => {
     if (!run) return;
     const before = acceptable;
+    const pressedAt = markEpoch;
     const reload = (items: SummaryWriteItem[]) => {
       const fields = fieldsOf(items);
       if (fields.length > 0) onFieldsWritten(fields);
@@ -87,7 +105,7 @@ export const SummaryWrite: FC<SummaryWriteProps> = ({
       });
       reload(before);
     } catch (error) {
-      setAcceptAllError({ runId: run.id, error, items: run.items });
+      setAcceptAllError({ runId: run.id, error, pressedAt, items: run.items });
       reload(itemsToReloadAfterAcceptAll(error, before, run.items));
     }
   };
@@ -162,6 +180,7 @@ export const SummaryWrite: FC<SummaryWriteProps> = ({
               actions={actions}
               onFieldsWritten={onFieldsWritten}
               onDecided={() => setAcceptAllError(null)}
+              markEpoch={markEpoch}
             />
           ))}
         </div>

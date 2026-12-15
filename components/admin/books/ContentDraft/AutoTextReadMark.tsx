@@ -7,7 +7,7 @@ import { formatDateTime } from '@/lib/admin/formatters';
 import type { SupportedLang } from '@/lib/i18n/lang';
 import type { AutoTextRunKind } from '@/types/api-schema';
 import styles from './ContentDraft.module.scss';
-import { refusalCode, refusalText } from './contentDraft.utils';
+import { refusalCode, refusalText, type MarkEpoch } from './contentDraft.utils';
 
 /** Отказы отметки: свои подписи, прочие — общей подписью ходов. */
 const MARK_REFUSALS: Record<string, string> = {
@@ -40,6 +40,15 @@ const runStamp = (run: { id: string; status: string; items: RunItemStamp[] } | n
         run.items.map((i) => `${i.outcome}${i.regenerating ? '*' : ''}`).join(','),
       ].join(':')
     : 'none';
+
+/**
+ * Действующая отметка «прочитано» вкладки (`MarkEpoch`, T218): берётся из состояния отметки,
+ * а не из ответа нажатия — переживает сброс мутации и смену хода, «Unmark» её снимает.
+ */
+export const useMarkEpoch = (versionId: string, kind: AutoTextRunKind): MarkEpoch => {
+  const { query } = useAutoTextRead(versionId, kind);
+  return query.data?.read ? query.data.readAt : null;
+};
 
 export interface AutoTextReadMarkProps {
   versionId: string;
