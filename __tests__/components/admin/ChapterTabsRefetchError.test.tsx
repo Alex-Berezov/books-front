@@ -16,7 +16,9 @@ const mocks = vi.hoisted(() => ({
   refetch: vi.fn(),
 }));
 
-vi.mock('notistack', () => ({ useSnackbar: () => ({ enqueueSnackbar: mocks.enqueueSnackbar }) }));
+vi.mock('notistack', () => ({
+  useSnackbar: () => ({ enqueueSnackbar: mocks.enqueueSnackbar, closeSnackbar: vi.fn() }),
+}));
 
 vi.mock('@/components/admin/common/AdminRichTextEditor', () => ({
   AdminRichTextEditor: () => null,

@@ -10,7 +10,9 @@ const mocks = vi.hoisted(() => ({
   enqueueSnackbar: vi.fn(),
 }));
 
-vi.mock('notistack', () => ({ useSnackbar: () => ({ enqueueSnackbar: mocks.enqueueSnackbar }) }));
+vi.mock('notistack', () => ({
+  useSnackbar: () => ({ enqueueSnackbar: mocks.enqueueSnackbar, closeSnackbar: vi.fn() }),
+}));
 
 vi.mock('@/api/hooks', () => {
   const rows = [{ id: 'c1', number: 1, title: 'T', duration: 60 }];

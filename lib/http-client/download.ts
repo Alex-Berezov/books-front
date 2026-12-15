@@ -17,6 +17,9 @@ const parseFileName = (header: string | null, fallback: string): string => {
   return match?.[1]?.trim() || fallback;
 };
 
+/** Long enough for the browser to take the bytes behind the object URL. */
+const REVOKE_DELAY_MS = 30_000;
+
 /** Hands the fetched bytes to the browser as a download and releases the object URL. */
 const saveBlob = (blob: Blob, fileName: string): void => {
   const url = URL.createObjectURL(blob);
@@ -26,7 +29,8 @@ const saveBlob = (blob: Blob, fileName: string): void => {
   document.body.appendChild(anchor);
   anchor.click();
   document.body.removeChild(anchor);
-  URL.revokeObjectURL(url);
+  // Safari reads the object URL after click() returns: a sync revoke cancels the save
+  setTimeout(() => URL.revokeObjectURL(url), REVOKE_DELAY_MS);
 };
 
 /** One request through the proxy; a refusal is an `ApiError` with the backend `code`. */

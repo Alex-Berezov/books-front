@@ -4,22 +4,25 @@ import { useSnackbar } from 'notistack';
 import { useChapters, useCreateChapter, useDeleteChapter, useUpdateChapter } from '@/api/hooks';
 import { isRecordChanged } from '@/lib/admin/expected-row';
 import { refetchFresh } from '@/lib/admin/refetch-fresh';
+import { isServerFailure } from '@/lib/admin/request-errors';
 import { toUserMessage } from '@/lib/errors';
 import { useFreshListGuard } from '@/lib/hooks/useFreshListGuard';
 import type { ChapterFormData } from './ChapterModal.types';
 import type { ReadContentTabProps } from './ReadContentTab.types';
 import type { Chapter } from '@/types/api-schema';
+import type { SnackbarKey } from 'notistack';
 
 const RELOAD_FAILED_MESSAGE = 'The chapter could not be reloaded. Try again in a moment.';
 const CHAPTER_GONE_MESSAGE = 'This chapter no longer exists.';
 const CHAPTER_CHANGED_MESSAGE =
   'The chapter has changed since you opened it, so this save was not applied. Copy your text, close the dialog and open the chapter again to compare.';
+const STALE_SAVE_MESSAGE = 'The chapter save was not applied: the chapter had changed.';
 /** A three-step instruction: the default 4 seconds are too short to read it. */
 const CHAPTER_CHANGED_DURATION_MS = 20_000;
 
 export const useReadContentTab = (props: ReadContentTabProps) => {
   const { versionId } = props;
-  const { enqueueSnackbar } = useSnackbar();
+  const { enqueueSnackbar, closeSnackbar } = useSnackbar();
 
   // State for modals
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -29,11 +32,24 @@ export const useReadContentTab = (props: ReadContentTabProps) => {
 
   // A late Edit answer must not replace what the user opened after the click
   const openIntent = useRef(0);
+  // The 409 notice lives 20 s: the next save or another version must take it off screen
+  const changedNoticeKey = useRef<SnackbarKey | null>(null);
+  // A 409 that lands after the tab left the version must not raise the notice over another one
+  const noticeEpoch = useRef(0);
   useEffect(
     () => () => {
       openIntent.current += 1;
     },
     [versionId]
+  );
+  useEffect(
+    () => () => {
+      noticeEpoch.current += 1;
+      if (changedNoticeKey.current == null) return;
+      closeSnackbar(changedNoticeKey.current);
+      changedNoticeKey.current = null;
+    },
+    [versionId, closeSnackbar]
   );
 
   // API Hooks
@@ -44,6 +60,12 @@ export const useReadContentTab = (props: ReadContentTabProps) => {
   const createChapterMutation = useCreateChapter();
   const updateChapterMutation = useUpdateChapter();
   const deleteChapterMutation = useDeleteChapter();
+
+  const dropChangedNotice = () => {
+    if (changedNoticeKey.current == null) return;
+    closeSnackbar(changedNoticeKey.current);
+    changedNoticeKey.current = null;
+  };
 
   /**
    * Open modal for creating new chapter
@@ -97,6 +119,8 @@ export const useReadContentTab = (props: ReadContentTabProps) => {
    * Save chapter (create or update)
    */
   const handleSaveChapter = async (data: ChapterFormData) => {
+    dropChangedNotice();
+    const epoch = noticeEpoch.current;
     try {
       if (editingChapter) {
         await updateChapterMutation.mutateAsync({
@@ -126,7 +150,14 @@ export const useReadContentTab = (props: ReadContentTabProps) => {
     } catch (error) {
       console.error('Failed to save chapter:', error);
       if (isRecordChanged(error)) {
-        enqueueSnackbar(CHAPTER_CHANGED_MESSAGE, {
+        // Answered after the tab left the version: say so briefly, without the instruction
+        if (epoch !== noticeEpoch.current) {
+          enqueueSnackbar(STALE_SAVE_MESSAGE, { variant: 'error' });
+          return;
+        }
+        // Overlapping saves: close the earlier notice before its key is overwritten
+        dropChangedNotice();
+        changedNoticeKey.current = enqueueSnackbar(CHAPTER_CHANGED_MESSAGE, {
           variant: 'error',
           autoHideDuration: CHAPTER_CHANGED_DURATION_MS,
         });
@@ -168,6 +199,8 @@ export const useReadContentTab = (props: ReadContentTabProps) => {
       handleCloseDeleteModal();
     } catch (error) {
       console.error('Failed to delete chapter:', error);
+      // A 5xx is already shown by the global MutationCache toast
+      if (!isServerFailure(error)) enqueueSnackbar(toUserMessage(error), { variant: 'error' });
     }
   };
 

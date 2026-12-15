@@ -32,12 +32,19 @@ describe('downloadAuthFile', () => {
     ) {
       names.push(this.download);
     });
-    URL.createObjectURL = vi.fn(() => 'blob:x');
-    URL.revokeObjectURL = vi.fn();
+    // Own spies to count revokes; a stubbed global is restored after each test
+    vi.stubGlobal(
+      'URL',
+      Object.assign(class extends URL {}, {
+        createObjectURL: vi.fn(() => 'blob:x'),
+        revokeObjectURL: vi.fn(),
+      })
+    );
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it('keeps the backend code and message of a refusal', async () => {
@@ -109,5 +116,19 @@ describe('downloadAuthFile', () => {
     fetchSpy.mockResolvedValue(new Response('a,b', { status: 200 }));
     await downloadAuthFile('/x', 'fallback.csv');
     expect(names).toEqual(['seo-core-war.csv', 'fallback.csv']);
+  });
+
+  it('releases the object URL later, not inside the click that starts the save', async () => {
+    vi.useFakeTimers();
+    try {
+      fetchSpy.mockResolvedValue(new Response('a,b', { status: 200 }));
+      await downloadAuthFile('/x', 'f.csv');
+      expect(names).toEqual(['f.csv']);
+      expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+      await vi.runAllTimersAsync();
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:x');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

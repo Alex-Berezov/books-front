@@ -12,14 +12,22 @@ const mocks = vi.hoisted(() => ({
   update: vi.fn(),
   fetching: false,
   enqueueSnackbar: vi.fn(),
+  closeSnackbar: vi.fn(),
+  delete: vi.fn(),
 }));
 
-vi.mock('notistack', () => ({ useSnackbar: () => ({ enqueueSnackbar: mocks.enqueueSnackbar }) }));
+vi.mock('notistack', () => ({
+  useSnackbar: () => ({
+    enqueueSnackbar: mocks.enqueueSnackbar,
+    closeSnackbar: mocks.closeSnackbar,
+  }),
+}));
 vi.mock('@/components/admin/common/AdminRichTextEditor', () => ({
   AdminRichTextEditor: () => null,
 }));
 vi.mock('@/api/hooks', () => {
   const mutation = () => ({ mutateAsync: vi.fn(), isPending: false });
+  const remove = () => ({ mutateAsync: mocks.delete, isPending: false });
   return {
     useChapters: () => ({
       data: { items: mocks.cached },
@@ -30,7 +38,7 @@ vi.mock('@/api/hooks', () => {
     }),
     useCreateChapter: mutation,
     useUpdateChapter: () => ({ mutateAsync: mocks.update, isPending: false }),
-    useDeleteChapter: mutation,
+    useDeleteChapter: remove,
   };
 });
 
@@ -63,6 +71,8 @@ describe('editing a chapter', () => {
     mocks.refetch.mockReset().mockImplementation(async () => answer([fresh]));
     mocks.update.mockReset();
     mocks.enqueueSnackbar.mockReset();
+    mocks.closeSnackbar.mockReset();
+    mocks.delete.mockReset();
   });
 
   afterEach(() => {
@@ -200,5 +210,128 @@ describe('editing a chapter', () => {
       expect.stringMatching(/has changed since you opened it/),
       { variant: 'error', autoHideDuration: 20_000 }
     );
+  });
+
+  describe('notice of a changed chapter', () => {
+    const changed = () =>
+      new ApiError({ statusCode: 409, message: 'x', data: { code: 'RECORD_CHANGED' } });
+    const save = (r: ReturnType<typeof renderTab>['result']) => () =>
+      r.current.handleSaveChapter({ title: 'T', content: 'mine', number: 1 });
+
+    beforeEach(() => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      mocks.enqueueSnackbar.mockReturnValueOnce('k1').mockReturnValueOnce('k2');
+    });
+
+    it('closes the earlier notice when a retry fails again, so they do not pile up', async () => {
+      mocks.update.mockRejectedValue(changed());
+      const { result } = renderTab();
+      await act(() => result.current.handleEditChapter('c1'));
+      await act(save(result));
+      expect(mocks.closeSnackbar).not.toHaveBeenCalled();
+      await act(save(result));
+
+      expect(mocks.closeSnackbar.mock.calls).toEqual([['k1']]);
+    });
+
+    it('closes the notice when a later save succeeds', async () => {
+      mocks.update.mockRejectedValueOnce(changed()).mockResolvedValueOnce({});
+      const { result } = renderTab();
+      await act(() => result.current.handleEditChapter('c1'));
+      await act(save(result));
+      await act(save(result));
+
+      expect(mocks.closeSnackbar.mock.calls).toEqual([['k1']]);
+    });
+
+    it('closes the notice when the retry fails for another reason', async () => {
+      mocks.update
+        .mockRejectedValueOnce(changed())
+        .mockRejectedValueOnce(new ApiError({ statusCode: 400, message: 'Bad' }));
+      const { result } = renderTab();
+      await act(() => result.current.handleEditChapter('c1'));
+      await act(save(result));
+      await act(save(result));
+
+      expect(mocks.closeSnackbar.mock.calls).toEqual([['k1']]);
+    });
+
+    it('says briefly that a save answered after the tab left the version was not applied', async () => {
+      let reject: (e: unknown) => void = () => undefined;
+      mocks.update.mockImplementation(() => new Promise((_ok, no) => (reject = no)));
+      const { result, rerender } = renderTab();
+      await act(() => result.current.handleEditChapter('c1'));
+      let pending: Promise<void> = Promise.resolve();
+      act(() => {
+        pending = save(result)();
+      });
+      rerender({ versionId: 'v2' });
+      await act(async () => {
+        reject(changed());
+        await pending;
+      });
+
+      expect(mocks.enqueueSnackbar.mock.calls).toEqual([
+        ['The chapter save was not applied: the chapter had changed.', { variant: 'error' }],
+      ]);
+      expect(mocks.closeSnackbar).not.toHaveBeenCalled();
+    });
+
+    it('closes the notice of an overlapping save before showing the next one', async () => {
+      const rejects: Array<(e: unknown) => void> = [];
+      mocks.update.mockImplementation(() => new Promise((_ok, no) => rejects.push(no)));
+      const { result } = renderTab();
+      await act(() => result.current.handleEditChapter('c1'));
+      let first: Promise<void> = Promise.resolve();
+      let second: Promise<void> = Promise.resolve();
+      act(() => {
+        first = save(result)();
+        second = save(result)();
+      });
+      await act(async () => {
+        rejects[0](changed());
+        await first;
+        rejects[1](changed());
+        await second;
+      });
+
+      expect(mocks.closeSnackbar.mock.calls).toEqual([['k1']]);
+    });
+
+    it('closes the notice when the tab moves to another version', async () => {
+      mocks.update.mockRejectedValue(changed());
+      const { result, rerender } = renderTab();
+      await act(() => result.current.handleEditChapter('c1'));
+      await act(save(result));
+      rerender({ versionId: 'v2' });
+
+      expect(mocks.closeSnackbar.mock.calls).toEqual([['k1']]);
+    });
+  });
+
+  describe('deleting a chapter', () => {
+    it('says why a refused deletion did not happen and keeps the confirmation open', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      mocks.delete.mockRejectedValue(
+        new ApiError({ statusCode: 409, message: 'Chapter is in use' })
+      );
+      const { result } = renderTab();
+      act(() => result.current.handleDeleteChapter('c1'));
+      await act(() => result.current.handleConfirmDelete());
+
+      expect(mocks.enqueueSnackbar).toHaveBeenCalledTimes(1);
+      expect(mocks.enqueueSnackbar).toHaveBeenCalledWith('Chapter is in use', { variant: 'error' });
+      expect(result.current.isDeleteModalOpen).toBe(true);
+    });
+
+    it('leaves a server failure to the global toast, without a second one', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      mocks.delete.mockRejectedValue(new ApiError({ statusCode: 503, message: 'Down' }));
+      const { result } = renderTab();
+      act(() => result.current.handleDeleteChapter('c1'));
+      await act(() => result.current.handleConfirmDelete());
+
+      expect(mocks.enqueueSnackbar).not.toHaveBeenCalled();
+    });
   });
 });
