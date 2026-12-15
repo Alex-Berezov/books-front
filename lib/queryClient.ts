@@ -6,6 +6,7 @@
  */
 
 import { QueryClient, type DefaultOptions, type QueryClientConfig } from '@tanstack/react-query';
+import { API_ERROR_TYPE } from '@/lib/http.constants';
 import { QUERY_CACHE_TIME } from '@/lib/queryClient.constants';
 import { ApiError } from '@/types/api';
 
@@ -19,6 +20,10 @@ import { ApiError } from '@/types/api';
 export const shouldRetry = (failureCount: number, error: unknown): boolean => {
   // Don't retry for ApiError
   if (error instanceof ApiError) {
+    // Запрос уже отстоял весь потолок `HTTP_REQUEST_TIMEOUT_MS`: два повтора по сто секунд
+    // превратили бы границу в пять минут и добавили бы запросов в зависший бэкенд (`T217`).
+    if (error.error === API_ERROR_TYPE.REQUEST_TIMEOUT) return false;
+
     const status = error.statusCode;
 
     // Don't retry for client errors (4xx), except 429

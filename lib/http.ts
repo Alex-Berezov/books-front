@@ -25,6 +25,8 @@ import {
   AUTH_PREFIX,
   API_ERROR_TYPE,
   HTTP_STATUS,
+  HTTP_REQUEST_TIMEOUT_MS,
+  MAX_TIMER_DELAY_MS,
 } from './http.constants';
 
 /**
@@ -262,6 +264,85 @@ const handleResponse = async <T>(response: Response): Promise<T> => {
 };
 
 /**
+ * 🔴 На сервере таймаут по умолчанию не ставится (решение арбитра `T217`): любой
+ * `signal` выключает склейку одинаковых GET при рендере серверных компонентов
+ * (`next/dist/server/lib/dedupe-fetch.js`), и layout со страницей били бы бэкенд
+ * дважды. Повисший серверный запрос держат лимиты Next; явный `timeoutMs` включает
+ * таймаут и на сервере.
+ */
+const resolveTimeoutMs = (
+  options: ProxiedRequestOptions | undefined,
+  fallbackMs: number | undefined
+): number | undefined => {
+  const explicit = options?.timeoutMs;
+  if (explicit !== undefined) {
+    // 0, Infinity, NaN и задержка больше 2^31-1 срабатывают у таймера сразу:
+    // запрос оборвался бы до ответа, а не остался без потолка.
+    if (!Number.isFinite(explicit) || explicit <= 0 || explicit > MAX_TIMER_DELAY_MS) {
+      throw new RangeError(`timeoutMs must be a finite number in 1..${MAX_TIMER_DELAY_MS}`);
+    }
+    return explicit;
+  }
+  return typeof window === 'undefined' ? undefined : fallbackMs;
+};
+
+/** Тело с файлом идёт столько, сколько идёт канал: умолчания у него нет (решение арбитра `T217`, круг 3). */
+const defaultTimeoutMs = (isFormData: boolean): number | undefined =>
+  isFormData ? undefined : HTTP_REQUEST_TIMEOUT_MS;
+
+/**
+ * Запрос под таймаутом. Таймер покрывает и чтение тела: ответ, отдавший заголовки
+ * и повисший на теле, обрывается так же. Свой `signal` вызывающего не теряется:
+ * его отмена отменяет запрос и уходит наружу как есть, а не как таймаут.
+ * Склейка сигналов ручная, а не `AbortSignal.any`: та есть не во всех браузерах
+ * из `browserslist`, а тихо остаться без таймаута запрос не должен.
+ *
+ * @throws {ApiError} `statusCode: 0`, `error: RequestTimeout` - по истечении таймаута
+ */
+const withRequestTimeout = async <R>(
+  options: ProxiedRequestOptions | undefined,
+  fallbackMs: number | undefined,
+  run: (signal: AbortSignal | null | undefined) => Promise<R>
+): Promise<R> => {
+  const timeoutMs = resolveTimeoutMs(options, fallbackMs);
+  const outer = options?.signal;
+  if (timeoutMs === undefined) return run(outer);
+
+  const controller = new AbortController();
+  const forwardAbort = () => controller.abort(outer?.reason);
+  if (outer?.aborted) {
+    forwardAbort();
+  } else {
+    outer?.addEventListener('abort', forwardAbort, { once: true });
+  }
+
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
+  try {
+    return await run(controller.signal);
+  } catch (error) {
+    // Отмена вызывающим главнее потолка, даже если пришла в тот же миг: наружу уходит
+    // его причина, а не безымянный `AbortError` таймера и не `ParseError` из `handleResponse`.
+    if (outer?.aborted) throw outer.reason;
+    if (timedOut) {
+      throw new ApiError({
+        message: describeApiFailure(0, API_ERROR_TYPE.REQUEST_TIMEOUT),
+        statusCode: 0,
+        error: API_ERROR_TYPE.REQUEST_TIMEOUT,
+      });
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    outer?.removeEventListener('abort', forwardAbort);
+  }
+};
+
+/**
  * Фаза `next build`. Next ставит её в `process.env.NEXT_PHASE` до создания
  * статических воркеров (`next/dist/build/index.js`), и воркеры её наследуют.
  */
@@ -326,12 +407,26 @@ export const httpGet = async <T>(endpoint: string, options?: ProxiedRequestOptio
     headers: mergeHeaders(createHeaders(options), options?.headers),
   });
 
-  const response = await fetch(url, buildInit());
+  const first = await withRequestTimeout(
+    options,
+    HTTP_REQUEST_TIMEOUT_MS,
+    async (
+      signal
+    ): Promise<{ kind: 'parsed'; value: T } | { kind: 'retry'; response: Response }> => {
+      const response = await fetch(url, { ...buildInit(), signal });
+      // Повтор после 429 живёт ниже, после паузы: тело этого ответа не читаем.
+      if (response.status === HTTP_STATUS.TOO_MANY_REQUESTS && isBuildPhase()) {
+        return { kind: 'retry', response };
+      }
+      return { kind: 'parsed', value: await handleResponse<T>(response) };
+    }
+  );
 
-  if (response.status !== HTTP_STATUS.TOO_MANY_REQUESTS || !isBuildPhase()) {
-    return handleResponse<T>(response);
+  if (first.kind === 'parsed') {
+    return first.value;
   }
 
+  const response = first.response;
   const delayMs = retryDelayMs(response);
   // Тело 429 больше не нужно. Отмену не ждём: её промис не обязан завершиться
   // (под склейкой Next и под перехватчиком запросов он висит), а пауза ждать не должна.
@@ -341,12 +436,16 @@ export const httpGet = async <T>(endpoint: string, options?: ProxiedRequestOptio
   // Свой `signal` выключает склейку одинаковых GET при рендере серверных
   // компонентов (`next/dist/server/lib/dedupe-fetch.js`): без него повтор
   // получил бы из памяти тот же 429 и в сеть не вышел бы.
-  const retried = await fetch(url, {
-    ...buildInit(),
-    signal: options?.signal ?? new AbortController().signal,
-  });
-
-  return handleResponse<T>(retried);
+  // Повтор бывает только при сборке, на сервере, где умолчания нет: потолок ему
+  // ставит лишь явный `timeoutMs`, и пауза в этот потолок не входит.
+  return withRequestTimeout(options, undefined, async (signal) =>
+    handleResponse<T>(
+      await fetch(url, {
+        ...buildInit(),
+        signal: signal ?? new AbortController().signal,
+      })
+    )
+  );
 };
 
 /**
@@ -374,14 +473,17 @@ export const httpPost = async <T>(
   const isFormData = isFormDataBody(body);
   const headers = createHeaders(options, isFormData);
 
-  const response = await fetch(url, {
-    ...options,
-    method: HTTP_METHOD.POST,
-    headers: mergeHeaders(headers, options?.headers),
-    body: isFormData ? (body as FormData) : body ? JSON.stringify(body) : undefined,
-  });
-
-  return handleResponse<T>(response);
+  return withRequestTimeout(options, defaultTimeoutMs(isFormData), async (signal) =>
+    handleResponse<T>(
+      await fetch(url, {
+        ...options,
+        method: HTTP_METHOD.POST,
+        headers: mergeHeaders(headers, options?.headers),
+        body: isFormData ? (body as FormData) : body ? JSON.stringify(body) : undefined,
+        signal,
+      })
+    )
+  );
 };
 
 /**
@@ -410,14 +512,17 @@ export const httpPatch = async <T>(
   const isFormData = isFormDataBody(body);
   const headers = createHeaders(options, isFormData);
 
-  const response = await fetch(url, {
-    ...options,
-    method: HTTP_METHOD.PATCH,
-    headers: mergeHeaders(headers, options?.headers),
-    body: isFormData ? (body as FormData) : body ? JSON.stringify(body) : undefined,
-  });
-
-  return handleResponse<T>(response);
+  return withRequestTimeout(options, defaultTimeoutMs(isFormData), async (signal) =>
+    handleResponse<T>(
+      await fetch(url, {
+        ...options,
+        method: HTTP_METHOD.PATCH,
+        headers: mergeHeaders(headers, options?.headers),
+        body: isFormData ? (body as FormData) : body ? JSON.stringify(body) : undefined,
+        signal,
+      })
+    )
+  );
 };
 
 /**
@@ -441,13 +546,16 @@ export const httpDelete = async <T>(
   const url = requestUrl(endpoint, options);
   const headers = createHeaders(options);
 
-  const response = await fetch(url, {
-    ...options,
-    method: HTTP_METHOD.DELETE,
-    headers: mergeHeaders(headers, options?.headers),
-  });
-
-  return handleResponse<T>(response);
+  return withRequestTimeout(options, HTTP_REQUEST_TIMEOUT_MS, async (signal) =>
+    handleResponse<T>(
+      await fetch(url, {
+        ...options,
+        method: HTTP_METHOD.DELETE,
+        headers: mergeHeaders(headers, options?.headers),
+        signal,
+      })
+    )
+  );
 };
 
 /**
@@ -477,14 +585,17 @@ export const httpPut = async <T>(
   const isFormData = isFormDataBody(body);
   const headers = createHeaders(options, isFormData);
 
-  const response = await fetch(url, {
-    ...options,
-    method: HTTP_METHOD.PUT,
-    headers: mergeHeaders(headers, options?.headers),
-    body: isFormData ? (body as FormData) : body ? JSON.stringify(body) : undefined,
-  });
-
-  return handleResponse<T>(response);
+  return withRequestTimeout(options, defaultTimeoutMs(isFormData), async (signal) =>
+    handleResponse<T>(
+      await fetch(url, {
+        ...options,
+        method: HTTP_METHOD.PUT,
+        headers: mergeHeaders(headers, options?.headers),
+        body: isFormData ? (body as FormData) : body ? JSON.stringify(body) : undefined,
+        signal,
+      })
+    )
+  );
 };
 
 /**

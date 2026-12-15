@@ -64,6 +64,7 @@ export const STATUS_MESSAGES: Record<number, string> = {
  */
 export const CODE_MESSAGES: Record<string, string> = {
   [API_ERROR_TYPE.PARSE_ERROR]: 'The server returned a malformed response',
+  [API_ERROR_TYPE.REQUEST_TIMEOUT]: 'The server took too long to respond. Please try again',
 };
 
 /**

@@ -103,6 +103,12 @@ export interface HttpRequestOptions extends RequestInit {
   accessToken?: string;
   /** Language for Accept-Language header */
   language?: string;
+  /**
+   * Потолок ожидания ответа, мс (`T217`), от 1 до 2^31-1, иначе `RangeError`. Без него
+   * в браузере действует `HTTP_REQUEST_TIMEOUT_MS` из `lib/http.constants.ts` (у тела
+   * с `FormData` умолчания нет), на сервере таймаута нет.
+   */
+  timeoutMs?: number;
 }
 
 /**
