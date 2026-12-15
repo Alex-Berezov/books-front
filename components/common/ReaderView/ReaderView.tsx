@@ -165,7 +165,7 @@ export const ReaderView: FC<ReaderViewProps> = (props) => {
                 }`}
                 aria-current={idx === currentChapterIndex ? 'location' : undefined}
               >
-                <span className={styles.tocNumber}>{idx + 1}.</span>
+                <span className={styles.tocNumber}>{ch.number ?? idx + 1}.</span>
                 <span className={styles.tocTitle}>{ch.title}</span>
               </button>
             ))}

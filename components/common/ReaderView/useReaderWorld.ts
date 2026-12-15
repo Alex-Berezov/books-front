@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode, type RefObject } from 'react';
 import { logError } from '@/lib/utils/log-error';
 import type { ReaderDisplay, ReaderWorldNames } from './ReaderView.types';
+import { isPlainChapter } from './readerParagraphs';
 import { WORLD_KEY_ATTR, unmarkWorldNames } from './readerWorldUnmark';
 
 interface ReaderWorldState {
@@ -63,7 +64,7 @@ export function useReaderWorld(
     import('./readerWorldMarks')
       .then(({ buildReaderWorldIndex, markWorldNames }) => {
         if (cancelled || !body.isConnected) return;
-        markWorldNames(body, buildReaderWorldIndex(names), className);
+        markWorldNames(body, buildReaderWorldIndex(names), className, isPlainChapter(content));
       })
       // Модуль не догрузился (старая вкладка после выката) - глава остаётся без подчёркиваний.
       .catch((error: unknown) => logError('Reader world names module failed to load:', error));

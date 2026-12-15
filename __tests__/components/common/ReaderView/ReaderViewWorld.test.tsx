@@ -183,3 +183,26 @@ describe('ReaderView: character names (F08-14)', () => {
     expect(markWorldNames).not.toHaveBeenCalled();
   });
 });
+
+describe('ReaderView: the plain flag is read from the chapter source (T216)', () => {
+  beforeEach(() => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    markWorldNames.mockClear();
+  });
+
+  it.each([
+    ['a plain chapter', 'Анна вошла.\n\nАнна ушла.', true],
+    ['a chapter with tags', '<p>Анна вошла.</p>', false],
+    // Очистка снимает тег, DOM выглядит простым текстом, а глава - не простая.
+    ['tags the sanitizer drops', '<script>x</script>Анна вошла.\n\nАнна ушла.', false],
+  ])('%s is passed to markWorldNames by its source text', async (_name, content, plain) => {
+    const { container } = render(
+      view({ chapters: [{ id: 'c3', number: 3, title: 'Глава 3', content }] })
+    );
+    await waitFor(() => expect(marksOf(container).length).toBeGreaterThan(0));
+    expect(markWorldNames.mock.calls[0][3]).toBe(plain);
+  });
+});

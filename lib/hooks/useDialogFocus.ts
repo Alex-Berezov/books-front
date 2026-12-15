@@ -65,19 +65,24 @@ export const useDialogFocus = (ref: RefObject<HTMLElement | null>, isOpen = true
         return;
       }
 
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
+      // Заворачивать надо не только с крайней кнопки: фокус может стоять на элементе вне обхода
+      // (тело окна с `tabIndex=-1`, как у карточки героя в читалке). Край - «впереди (позади)
+      // нет ни одного элемента обхода» по порядку документа.
       const active = document.activeElement;
+      if (!active || !dialog.contains(active)) return;
+      const ahead = (el: HTMLElement) =>
+        el !== active &&
+        (active.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 
-      if (event.shiftKey && (active === first || active === dialog)) {
+      if (event.shiftKey && !focusable.some((el) => el !== active && !ahead(el))) {
         event.preventDefault();
-        last.focus();
+        focusable[focusable.length - 1].focus();
         return;
       }
 
-      if (!event.shiftKey && active === last) {
+      if (!event.shiftKey && !focusable.some(ahead)) {
         event.preventDefault();
-        first.focus();
+        focusable[0].focus();
       }
     };
 

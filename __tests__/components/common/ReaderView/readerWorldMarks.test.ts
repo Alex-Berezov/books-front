@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { describe, expect, it } from 'vitest';
-import { readerParagraphs } from '@/components/common/ReaderView/readerParagraphs';
+import { isPlainChapter, readerParagraphs } from '@/components/common/ReaderView/readerParagraphs';
 import {
   buildReaderWorldIndex,
   markWorldNames,
@@ -40,8 +40,12 @@ const moscow: ReaderWorldName = {
 const container = (html: string) => {
   const div = document.createElement('div');
   div.innerHTML = sanitizeRichHtml(html);
+  div.dataset.source = html;
   return div;
 };
+// Признак простой главы - по исходному тексту, как в читалке (`useReaderWorld`), а не по DOM.
+const markNames = (div: HTMLElement) =>
+  markWorldNames(div, index, 'w', isPlainChapter(div.dataset.source ?? ''));
 const marks = (div: Element) =>
   [...div.querySelectorAll('[data-world-key]')].map((el) => [
     el.getAttribute('data-world-key'),
@@ -52,7 +56,7 @@ const index = buildReaderWorldIndex([anna, vronsky, moscow]);
 describe('markWorldNames: character names in the reader (F08-14)', () => {
   it('marks the first mention of a hero in every paragraph, not every mention', () => {
     const div = container('<p>Анна вошла. Анна села.</p><p>Глаза Анны.</p>');
-    expect(markWorldNames(div, index, 'w')).toBe(2);
+    expect(markNames(div)).toBe(2);
     expect(marks(div)).toEqual([
       ['anna', 'Анна'],
       ['anna', 'Анны'],
@@ -67,7 +71,7 @@ describe('markWorldNames: character names in the reader (F08-14)', () => {
 
   it('only a character with a page: no page, a place - no mark', () => {
     const div = container('<p>Вронский уехал в Москва-сити, Анна осталась.</p>');
-    markWorldNames(div, index, 'w');
+    markNames(div);
     expect(marks(div)).toEqual([['anna', 'Анна']]);
   });
 
@@ -75,7 +79,7 @@ describe('markWorldNames: character names in the reader (F08-14)', () => {
     const div = container(
       '<h2>Анна</h2><p><a href="/x">Анна</a></p><p>«Анна, иди сюда», - сказал он.</p><blockquote>Письмо Анны</blockquote>'
     );
-    markWorldNames(div, index, 'w');
+    markNames(div);
     expect(marks(div)).toEqual([
       ['anna', 'Анна'],
       ['anna', 'Анны'],
@@ -87,7 +91,7 @@ describe('markWorldNames: character names in the reader (F08-14)', () => {
     const div = container(
       '<h1>Анна</h1><h4>Анна</h4><p><code>Анна</code></p><pre>Анна</pre><p>Анна</p>'
     );
-    markWorldNames(div, index, 'w');
+    markNames(div);
     expect(marks(div)).toEqual([['anna', 'Анна']]);
   });
 
@@ -99,7 +103,7 @@ describe('markWorldNames: character names in the reader (F08-14)', () => {
     const div = container(html);
     const before = div.innerHTML;
     const paragraphs = readerParagraphs(div).map((p) => p.text);
-    expect(markWorldNames(div, index, 'w')).toBe(2);
+    expect(markNames(div)).toBe(2);
     expect(readerParagraphs(div).map((p) => p.text)).toEqual(paragraphs);
     unmarkWorldNames(div);
     expect(div.innerHTML).toBe(before);
@@ -109,7 +113,7 @@ describe('markWorldNames: character names in the reader (F08-14)', () => {
   it('a plain chapter: every blank-line paragraph has its own first mention', () => {
     const div = container('Анна вошла. Анна села.\n\nГлаза Анны.\r\n \r\nАнна ушла.');
     const before = div.innerHTML;
-    expect(markWorldNames(div, index, 'w')).toBe(3);
+    expect(markNames(div)).toBe(3);
     expect(marks(div)).toEqual([
       ['anna', 'Анна'],
       ['anna', 'Анны'],
@@ -121,9 +125,22 @@ describe('markWorldNames: character names in the reader (F08-14)', () => {
 
   it('a second mark on the same container does not double the marks', () => {
     const div = container('<p>Анна.</p>');
-    markWorldNames(div, index, 'w');
-    markWorldNames(div, index, 'w');
+    markNames(div);
+    markNames(div);
     expect(div.querySelectorAll('[data-world-key]')).toHaveLength(1);
     expect(div.querySelector('[data-world-key] [data-world-key]')).toBeNull();
+  });
+});
+
+describe('markWorldNames: the plain flag comes from the source text', () => {
+  it('the same DOM is split into paragraphs only when the chapter is plain', () => {
+    const text = 'Анна вошла.\n\nАнна ушла.';
+    const asPlain = document.createElement('div');
+    asPlain.textContent = text;
+    expect(markWorldNames(asPlain, index, 'w', true)).toBe(2);
+    const asHtml = document.createElement('div');
+    asHtml.textContent = text;
+    // Исходник с тегами, которые очистка убрала: DOM выглядит простым, но простой главой не является.
+    expect(markWorldNames(asHtml, index, 'w', false)).toBe(1);
   });
 });

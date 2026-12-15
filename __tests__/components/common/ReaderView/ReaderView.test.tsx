@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReaderView } from '@/components/common/ReaderView';
 import styles from '@/components/common/ReaderView/ReaderView.module.scss';
@@ -181,6 +181,88 @@ describe('ReaderView', () => {
     open();
     fireEvent.click(screen.getByRole('button', { name: 'Закрыть' }));
     expect(panel()).not.toBeInTheDocument();
+  });
+
+  it('оглавление показывает номер главы, а при его отсутствии - позицию', () => {
+    const numbered = [
+      { id: 'c5', number: 6, title: 'Шестая', content: '<p>x</p>' },
+      { id: 'c6', title: 'Без номера', content: '<p>y</p>' },
+    ];
+    render(
+      <ReaderView
+        chapters={numbered}
+        currentChapterIndex={0}
+        onChapterChange={vi.fn()}
+        onBack={vi.fn()}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Оглавление' }));
+    const toc = screen.getByRole('navigation', { name: 'Оглавление' });
+    expect(within(toc).getByText('6.')).toBeInTheDocument();
+    expect(within(toc).getByText('2.')).toBeInTheDocument();
+    expect(within(toc).queryByText('1.')).not.toBeInTheDocument();
+  });
+
+  it.each(['Оглавление', 'Настройки чтения'])(
+    'шторка «%s»: фокус уходит в панель, Tab ходит по кругу, Escape закрывает и возвращает фокус',
+    (name) => {
+      render(
+        <ReaderView
+          chapters={chapters}
+          currentChapterIndex={0}
+          onChapterChange={vi.fn()}
+          onBack={vi.fn()}
+        />
+      );
+      const opener = screen.getByRole('button', { name });
+      opener.focus();
+      fireEvent.click(opener);
+      const panel = screen.getByRole('dialog', { name }) as HTMLElement;
+      expect(panel).toHaveFocus();
+      expect(panel).toHaveAttribute('aria-modal', 'true');
+
+      // Крайние элементы обхода - по ролям: крестик в шапке первый, последний - низ панели.
+      const items = (['button', 'slider', 'checkbox', 'link'] as const)
+        .flatMap((role) => within(panel).queryAllByRole(role))
+        .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+      expect(items.length).toBeGreaterThan(1);
+      const first = within(panel).getByRole('button', { name: 'Закрыть' });
+      const last = items[items.length - 1];
+      expect(items[0]).toBe(first);
+      // Shift+Tab с самой панели (фокус после открытия) - на последний элемент, а не за панель.
+      fireEvent.keyDown(panel, { key: 'Tab', shiftKey: true });
+      expect(last).toHaveFocus();
+      fireEvent.keyDown(last, { key: 'Tab' });
+      expect(first).toHaveFocus();
+      fireEvent.keyDown(first, { key: 'Tab', shiftKey: true });
+      expect(last).toHaveFocus();
+
+      // Escape с любого места панели, не только с фона.
+      fireEvent.keyDown(last, { key: 'Escape' });
+      expect(screen.queryByRole('dialog', { name })).not.toBeInTheDocument();
+      expect(opener).toHaveFocus();
+    }
+  );
+
+  it.each([
+    ['крестику', () => fireEvent.click(screen.getByRole('button', { name: 'Закрыть' }))],
+    ['фону', () => fireEvent.click(document.querySelector('[role="presentation"]') as HTMLElement)],
+  ])('закрытие по %s возвращает фокус на кнопку шторки', (_how, close) => {
+    render(
+      <ReaderView
+        chapters={chapters}
+        currentChapterIndex={0}
+        onChapterChange={vi.fn()}
+        onBack={vi.fn()}
+      />
+    );
+    const opener = screen.getByRole('button', { name: 'Оглавление' });
+    opener.focus();
+    fireEvent.click(opener);
+    expect(screen.getByRole('dialog', { name: 'Оглавление' })).toHaveFocus();
+    close();
+    expect(screen.queryByRole('dialog', { name: 'Оглавление' })).not.toBeInTheDocument();
+    expect(opener).toHaveFocus();
   });
 
   it('к началу прокручивает смена главы, а не сдвиг её номера в списке', () => {

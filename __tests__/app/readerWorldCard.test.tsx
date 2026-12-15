@@ -103,6 +103,23 @@ describe('ReaderWorldCard', () => {
     expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true);
   });
 
+  it('focus lands on the scrollable card body, and goes back to the name that opened it (T216)', () => {
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    try {
+      opener.focus();
+      const { unmount } = renderCard(new QueryClient());
+      // Тело карточки - контейнер прокрутки: фокус на нём листает карточку стрелками и PageDown.
+      const body = screen.getByRole('heading', { level: 3 }).parentElement as HTMLElement;
+      expect(body).not.toBe(screen.getByRole('dialog'));
+      expect(body).toHaveFocus();
+      unmount();
+      expect(opener).toHaveFocus();
+    } finally {
+      opener.remove();
+    }
+  });
+
   it('a failed request (451, network) keeps «In brief» and the link, no stages block', async () => {
     getReaderWorldEntity.mockRejectedValue(new Error('451'));
     const client = new QueryClient();

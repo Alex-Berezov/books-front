@@ -22,7 +22,7 @@ import type {
   LinkSegment,
   LinkSession,
 } from '@/lib/book-world/link-entities';
-import { isPlainChapter, readerParagraphs } from './readerParagraphs';
+import { readerParagraphs } from './readerParagraphs';
 import { WORLD_KEY_ATTR, unmarkWorldNames } from './readerWorldUnmark';
 
 /** Внутри этих тегов имя не подчёркивается: заголовки, уже стоящая ссылка, код. */
@@ -107,12 +107,18 @@ function replaceWithMarks(node: Text, segments: readonly LinkSegment[], classNam
 /**
  * Подчеркнуть имена в контейнере главы (элемент, который отдаёт `RichTextContent`). Повторный вызов
  * сначала снимает прежние подчёркивания: один и тот же контейнер не размечается дважды.
- * `className` - класс кнопки имени. Возвращает число подчёркнутых имён.
+ * `className` - класс кнопки имени. `plain` - признак простой главы по исходному тексту от сервера
+ * (`isPlainChapter(content)`), а не по DOM: очистка и разбор HTML меняют разметку. Возвращает число
+ * подчёркнутых имён.
  */
-export function markWorldNames(container: Element, index: LinkIndex, className: string): number {
+export function markWorldNames(
+  container: Element,
+  index: LinkIndex,
+  className: string,
+  plain: boolean
+): number {
   unmarkWorldNames(container);
   if (!index.names) return 0;
-  const plain = isPlainChapter(container.innerHTML);
   let marked = 0;
   for (const paragraph of readerParagraphs(container)) {
     const session = paragraphSession(index);
