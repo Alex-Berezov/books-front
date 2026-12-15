@@ -502,6 +502,24 @@ describe('Хуки запуска перевода', () => {
     expect(invalidated()).toEqual([JSON.stringify(chapterKeys.list('d-es'))]);
   });
 
+  // T215 (ревью): ход пишет мир и разделы черновика — ядро SEO черновика сбрасывается, в отличие от
+  // правки глав.
+  it('запуск кончился — ядро SEO черновика сбрасывается', async () => {
+    const { client, wrapper, invalidated } = setup();
+    client.setQueryData(translationRunKeys.detail('r1'), run());
+    api.getTranslationRun.mockResolvedValue(
+      run({
+        operation: operation({ status: 'done' }),
+        languages: [language({ status: 'done', draftVersionId: 'd-es' })],
+      })
+    );
+
+    const { result } = renderHook(() => useTranslationRun('r1', 'b1'), { wrapper });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    expect(invalidated()).toContain(JSON.stringify(['seo-core', 'd-es']));
+  });
+
   it('F06-5b: запуск кончился, а Summary ещё пишет — языки и списки сбрасываются сразу', async () => {
     const { client, wrapper, invalidated } = setup();
     client.setQueryData(translationRunKeys.detail('r1'), summaryRun('active', writingSummary));

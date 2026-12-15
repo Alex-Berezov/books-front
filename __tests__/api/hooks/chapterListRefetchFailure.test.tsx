@@ -18,7 +18,6 @@ import {
 } from '@/api/hooks/useAudioChapters';
 import { bookWorldQueryKeys } from '@/api/hooks/useBookWorld';
 import { useCreateChapter, useDeleteChapter, useUpdateChapter } from '@/api/hooks/useChapters';
-import { seoCoreQueryKeys } from '@/api/hooks/useSeoCore';
 
 const mocks = vi.hoisted(() => ({ listAll: vi.fn() }));
 
@@ -132,17 +131,14 @@ describe.each(mutations)('%s', (_name, useRun) => {
       await expect(result.current()).resolves.not.toThrow();
     });
     // Список глав сбрасывается один раз; правка текстовой главы сбрасывает ещё и вкладку World
-    // (F08-2: присутствие считается по главам) — эти вызовы тоже не ждутся.
+    // (F08-2: присутствие считается по главам) — эти вызовы тоже не ждутся. Ядро SEO правка глав
+    // не сбрасывает (T215: имена и типы сущностей она не меняет).
     const [own, world] = partition(invalidateSpy.mock.calls.map(([filters]) => filters?.queryKey));
     expect(own).toHaveLength(1);
     expect(world).toEqual(
       _name.includes('Audio')
         ? []
-        : [
-            bookWorldQueryKeys.list('v1'),
-            bookWorldQueryKeys.entities('v1'),
-            seoCoreQueryKeys.core('v1'),
-          ]
+        : [bookWorldQueryKeys.list('v1'), bookWorldQueryKeys.entities('v1')]
     );
   });
 });

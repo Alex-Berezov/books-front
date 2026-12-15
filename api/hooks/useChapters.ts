@@ -107,7 +107,7 @@ export const useCreateChapter = (
     onSuccess: (data, variables, context) => {
       // Invalidate version chapters list
       queryClient.invalidateQueries({ queryKey: chapterKeys.list(variables.versionId) });
-      invalidateBookWorld(queryClient, variables.versionId);
+      invalidateBookWorld(queryClient, variables.versionId, undefined, { seoCore: false });
       // Set chapter data in cache
       queryClient.setQueryData(chapterKeys.detail(data.id), data);
       (options?.onSuccess as ((...args: unknown[]) => unknown) | undefined)?.(
@@ -163,7 +163,7 @@ export const useUpdateChapter = (
         queryClient.invalidateQueries({ queryKey: chapterKeys.list(versionId) });
         // Правка одного названия пересчёт не ставит (R4) — мир книги не перечитывается.
         if (variables.data.content !== undefined || variables.data.number !== undefined) {
-          invalidateBookWorld(queryClient, versionId);
+          invalidateBookWorld(queryClient, versionId, undefined, { seoCore: false });
         }
       }
       (options?.onSuccess as ((...args: unknown[]) => unknown) | undefined)?.(
@@ -206,7 +206,7 @@ export const useDeleteChapter = (
     onSuccess: (data, variables, context) => {
       // Invalidate version chapters list
       queryClient.invalidateQueries({ queryKey: chapterKeys.list(variables.versionId) });
-      invalidateBookWorld(queryClient, variables.versionId);
+      invalidateBookWorld(queryClient, variables.versionId, undefined, { seoCore: false });
       // Remove chapter from cache
       queryClient.removeQueries({ queryKey: chapterKeys.detail(variables.chapterId) });
       (options?.onSuccess as ((...args: unknown[]) => unknown) | undefined)?.(

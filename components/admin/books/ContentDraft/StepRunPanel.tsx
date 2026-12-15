@@ -65,6 +65,8 @@ export interface StepRunPanelProps<S extends { name: string }, R extends StepRun
   refusalText: (error: unknown) => string;
   /** The run or its status changed on screen (not the first read): e.g. re-read what it wrote. */
   onRunChange?: (run: R) => void;
+  /** Another start of the same panel is in flight: the main button waits for it. */
+  busy?: boolean;
   /** What the run produced (the meta proposal), under the steps. */
   children?: ReactNode;
 }
@@ -94,6 +96,7 @@ export const StepRunPanel = <S extends { name: string }, R extends StepRun<S>, E
   discardText,
   refusalText,
   onRunChange,
+  busy = false,
   children,
 }: StepRunPanelProps<S, R, E>) => {
   const [confirming, setConfirming] = useState(false);
@@ -151,7 +154,7 @@ export const StepRunPanel = <S extends { name: string }, R extends StepRun<S>, E
         <Button
           type="button"
           variant={startVariant}
-          disabled={building || start.isPending || loading}
+          disabled={building || start.isPending || busy || loading}
           onClick={openStart}
         >
           {label}

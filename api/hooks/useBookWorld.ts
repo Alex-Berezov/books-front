@@ -48,11 +48,14 @@ const ENTITY_KEY_AT = bookWorldQueryKeys.entities('').length;
  * в главу, запись или удаление сущности ставят пересчёт присутствия всей версии — вкладка World
  * перечитывает список и карточки (`editor.recountPending`, `coPresence`). `exceptKey` — карточка,
  * которая уже лежит в кэше из ответа своей записи. Не ждётся: запись не держит перечитывание.
+ * `seoCore: false` — запись не меняет имён и типов сущностей (правка глав, запись перевода): ядро
+ * SEO не сбрасывается.
  */
 export const invalidateBookWorld = (
   queryClient: QueryClient,
   versionId: string,
-  exceptKey?: string
+  exceptKey?: string,
+  { seoCore = true }: { seoCore?: boolean } = {}
 ) => {
   void queryClient.invalidateQueries({ queryKey: bookWorldQueryKeys.list(versionId) });
   void queryClient.invalidateQueries({
@@ -63,8 +66,8 @@ export const invalidateBookWorld = (
           predicate: (q) => q.queryKey[ENTITY_KEY_AT] !== exceptKey,
         }),
   });
-  // Имя и тип сущности видны во вкладке «SEO» (F09-2): ход «Write World», импорт, правка глав.
-  void invalidateSeoCore(queryClient, versionId);
+  // Имя и тип сущности видны во вкладке «SEO» (F09-2): ход «Write World», импорт, запись сущности.
+  if (seoCore) void invalidateSeoCore(queryClient, versionId);
 };
 
 export const useBookWorld = (versionId: string) =>

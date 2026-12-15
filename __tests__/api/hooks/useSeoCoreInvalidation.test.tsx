@@ -18,6 +18,9 @@ import {
 import { ApiError } from '@/types/api';
 import type { SaveBookWorldEntityRequest } from '@/types/api-schema';
 
+/** Ждёт, пока осядут отложенные перечитывания: «ровно N» нельзя снять первым совпадением. */
+const settle = () => act(() => new Promise<void>((r) => setTimeout(r, 50)));
+
 /**
  * F09-2: правка ядра не оптимистична — после каждой правки ядро перечитывается, и после отказа
  * тоже (отказ может значить, что ядро ушло вперёд). Удаление сущности мира перечитывает ядро:
@@ -107,6 +110,8 @@ describe('useSeoCore: re-read after every edit', () => {
     await act(() => run(result.current));
     called();
     await waitFor(() => expect(endpoints.getSeoCore).toHaveBeenCalledTimes(2));
+    await settle();
+    expect(endpoints.getSeoCore).toHaveBeenCalledTimes(2);
   });
 
   it.each(cases)('re-reads the core after a refused %s as well', async (_name, run) => {
@@ -120,6 +125,8 @@ describe('useSeoCore: re-read after every edit', () => {
       await run(result.current).catch(() => undefined);
     });
     await waitFor(() => expect(endpoints.getSeoCore).toHaveBeenCalledTimes(2));
+    await settle();
+    expect(endpoints.getSeoCore).toHaveBeenCalledTimes(2);
   });
 
   it('re-reads the core after a world entity is deleted', async () => {
@@ -158,7 +165,7 @@ describe('useSeoCore: re-read after every edit', () => {
   );
 });
 
-describe('invalidateBookWorld: «Write World», import and chapter edits reach the SEO core', () => {
+describe('invalidateBookWorld: «Write World» and import reach the SEO core, chapter edits do not', () => {
   it('marks the SEO core of the version stale, and only of that version', () => {
     const client = new QueryClient();
     client.setQueryData(seoCoreQueryKeys.core('v1'), { versionId: 'v1' });
@@ -166,5 +173,12 @@ describe('invalidateBookWorld: «Write World», import and chapter edits reach t
     invalidateBookWorld(client, 'v1');
     expect(client.getQueryState(seoCoreQueryKeys.core('v1'))?.isInvalidated).toBe(true);
     expect(client.getQueryState(seoCoreQueryKeys.core('v2'))?.isInvalidated).toBe(false);
+  });
+
+  it('leaves the SEO core alone when the write does not change entity names (seoCore: false)', () => {
+    const client = new QueryClient();
+    client.setQueryData(seoCoreQueryKeys.core('v1'), { versionId: 'v1' });
+    invalidateBookWorld(client, 'v1', undefined, { seoCore: false });
+    expect(client.getQueryState(seoCoreQueryKeys.core('v1'))?.isInvalidated).toBe(false);
   });
 });

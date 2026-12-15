@@ -122,8 +122,11 @@ describe('Хуки кусков запуска', () => {
         ...RUN_KEYS,
         JSON.stringify(['chapters', 'list', 'draft-es']),
         JSON.stringify(['chapters', 'detail', 'ch2']),
+        JSON.stringify(['book-world', 'list', 'draft-es']),
       ])
     );
+    // T215: повтор переписал главу, имён сущностей он не меняет — ядро SEO черновика не сбрасывается.
+    expect(invalidated()).not.toContain(JSON.stringify(['seo-core', 'draft-es']));
   });
 
   it('повтор закончился раньше первого опроса — тоже сброс', async () => {
@@ -220,6 +223,8 @@ describe('Хуки кусков запуска', () => {
         ])
       )
     );
+    // T215: запись главы не меняет имён сущностей — ядро SEO черновика не сбрасывается.
+    expect(invalidated()).not.toContain(JSON.stringify(['seo-core', 'draft-es']));
   });
 
   it('правка сбрасывает и главу черновика', async () => {

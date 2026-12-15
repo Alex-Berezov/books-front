@@ -1,6 +1,6 @@
 'use client';
 
-import { type FC, useEffect, useRef, useState } from 'react';
+import { type FC, useEffect, useState } from 'react';
 import {
   useSeoMetaOnlyEstimate,
   useSeoMetaOnlyStart,
@@ -96,26 +96,18 @@ const Proposal: FC<{ run: SeoMetaWrite; onUse: () => void }> = ({ run, onUse }) 
  * «Regenerate meta only» (F09-9 7b, decision `F09 | F09-9 п.7b` 5а; owner rule D9): the version got
  * audio — only the meta title and description are written again, from the saved description. The
  * same run on the screen: a new start replaces the shown proposal (the dialog says so, like the main
- * one); disabled while the run loads, is built or any start is sent. Its refusal is cleared when the
- * run or its status changes — the rule of the frame (`StepRunPanel`).
+ * one); disabled while the run loads, is built or any start is sent. Its start is owned by the panel
+ * (`SeoMetaPanel`): the main button of the frame waits for it too, and its refusal is cleared by the
+ * frame when the run or its status changes (`onRunChange` of `StepRunPanel`) — no second copy of that rule.
  */
 const MetaOnlyStart: FC<{
   versionId: string;
   run: SeoMetaWrite | null | undefined;
+  start: ReturnType<typeof useSeoMetaOnlyStart>;
   mainPending: boolean;
   loss: string;
-}> = ({ versionId, run, mainPending, loss }) => {
+}> = ({ versionId, run, start, mainPending, loss }) => {
   const [confirming, setConfirming] = useState(false);
-  const start = useSeoMetaOnlyStart(versionId);
-  const { reset } = start;
-  const seen = useRef<string | null>(null);
-  useEffect(() => {
-    // Та же метка, что у рамки (`StepRunPanel`): ход, его статус и статус операции.
-    const mark = run ? `${run.id}:${run.status}:${run.operation.status}` : 'none';
-    const before = seen.current;
-    seen.current = mark;
-    if (before !== null && before !== mark) reset();
-  }, [run, reset]);
   const label = 'Regenerate meta only';
   const disabled =
     run === undefined || run?.status === 'building' || start.isPending || mainPending;
@@ -164,6 +156,12 @@ export const SeoMetaPanel: FC<SeoMetaPanelProps> = ({ versionId, lang, onUse }) 
   const meta = useSeoMetaWrite(versionId, true);
   const run = meta.data ? meta.data.draft : undefined;
   const actions = useSeoMetaWriteActions(versionId);
+  const metaOnly = useSeoMetaOnlyStart(versionId);
+  const { reset: resetMetaOnly } = metaOnly;
+  // Ход пропал: рамка на «хода нет» `onRunChange` не зовёт, а отказ «только меты» уже не про ход.
+  useEffect(() => {
+    if (run === null) resetMetaOnly();
+  }, [run, resetMetaOnly]);
   // Новый старт заменяет сохранённое предложение — окно говорит это.
   const loss =
     run && run.status !== 'building' && hasSeoMetaProposal(run.proposal)
@@ -191,10 +189,13 @@ export const SeoMetaPanel: FC<SeoMetaPanelProps> = ({ versionId, lang, onUse }) 
       stepText={seoMetaStepText}
       discardText={seoMetaDiscardText}
       refusalText={seoMetaRefusalText}
+      busy={metaOnly.isPending}
+      onRunChange={resetMetaOnly}
     >
       <MetaOnlyStart
         versionId={versionId}
         run={run}
+        start={metaOnly}
         mainPending={actions.start.isPending}
         loss={loss}
       />

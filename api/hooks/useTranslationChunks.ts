@@ -77,7 +77,8 @@ const invalidateDraft = (
   chapterId: string | null | undefined
 ) => {
   // Запись перевода в главу ставит пересчёт присутствия черновой версии (F08-2).
-  if (draftVersionId) invalidateBookWorld(queryClient, draftVersionId);
+  if (draftVersionId)
+    invalidateBookWorld(queryClient, draftVersionId, undefined, { seoCore: false });
   return Promise.all([
     draftVersionId
       ? queryClient.invalidateQueries({ queryKey: chapterKeys.list(draftVersionId) })

@@ -379,6 +379,25 @@ describe('SeoMetaPanel', () => {
     await waitFor(() => expect(button('Regenerate meta only').disabled).toBe(true));
   });
 
+  it('the main button is off while «Regenerate meta only» is sent', async () => {
+    endpoints.estimate.mockReset().mockResolvedValue({
+      metaKeywords: 5,
+      descriptionKeywords: 0,
+      calls: 1,
+      stageUsd: '0.01000000',
+      suggestedLimitUsd: '0.01500000',
+    });
+    endpoints.start.mockReset().mockReturnValue(new Promise(() => {}));
+    render(<SeoMetaPanel versionId="v1" lang="en" onUse={onUse} />, { wrapper });
+    await waitFor(() => expect(button('Regenerate meta only').disabled).toBe(false));
+    expect(button('Generate meta from core').disabled).toBe(false);
+    fireEvent.click(button('Regenerate meta only'));
+    await waitFor(() => expect(button('Start').disabled).toBe(false));
+    fireEvent.click(button('Start'));
+    await waitFor(() => expect(endpoints.start).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(button('Generate meta from core').disabled).toBe(true));
+  });
+
   it('«Regenerate meta only» is off while the run loads', async () => {
     endpoints.read.mockReset().mockReturnValue(new Promise(() => {}));
     render(<SeoMetaPanel versionId="v1" lang="en" onUse={onUse} />, { wrapper });
@@ -395,6 +414,24 @@ describe('SeoMetaPanel', () => {
     const alert = await screen.findByText(/The "Main — meta" section is empty: add keywords to it/);
     expect(alert.getAttribute('role')).toBe('alert');
     endpoints.read.mockReset().mockResolvedValue({ draft: metaRun() });
+    await client.invalidateQueries();
+    await waitFor(() =>
+      expect(
+        screen.queryByText(/The "Main — meta" section is empty: add keywords to it/)
+      ).toBeNull()
+    );
+  });
+
+  it('a refused meta-only start is dropped when the run is gone', async () => {
+    endpoints.read.mockReset().mockResolvedValue({ draft: metaRun() });
+    endpoints.start.mockReset().mockRejectedValue(refusal('SEO_META_NO_KEYWORDS'));
+    render(<SeoMetaPanel versionId="v1" lang="en" onUse={onUse} />, { wrapper });
+    await waitFor(() => expect(button('Regenerate meta only').disabled).toBe(false));
+    fireEvent.click(button('Regenerate meta only'));
+    await waitFor(() => expect(button('Start').disabled).toBe(false));
+    fireEvent.click(button('Start'));
+    await screen.findByText(/The "Main — meta" section is empty: add keywords to it/);
+    endpoints.read.mockReset().mockResolvedValue({ draft: null });
     await client.invalidateQueries();
     await waitFor(() =>
       expect(
