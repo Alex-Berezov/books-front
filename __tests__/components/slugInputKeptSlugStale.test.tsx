@@ -1,5 +1,5 @@
-import { render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SlugInput } from '@/components/admin/common/SlugInput/SlugInput';
 import { SLUG_MAX_LENGTH } from '@/lib/utils/slug';
 
@@ -26,6 +26,10 @@ describe('SlugInput - no stale verdict on a kept slug over the limit', () => {
     onChange: vi.fn(),
   };
 
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     // `check-slug` отвечает 400 на слаг длиннее предела; эндпоинт сводит отказ к «не знаю».
@@ -42,12 +46,15 @@ describe('SlugInput - no stale verdict on a kept slug over the limit', () => {
   });
 
   it('drops a check still waiting when the edit is undone', async () => {
+    vi.useFakeTimers();
     const { rerender } = render(<SlugInput {...props} value={longSlug} />);
     rerender(<SlugInput {...props} value={`${longSlug}b`} />);
     rerender(<SlugInput {...props} value={longSlug} />);
 
-    // Пауза проверки - 500 мс; ждём заведомо дольше.
-    await new Promise((resolve) => setTimeout(resolve, 800));
+    // Пауза проверки - 500 мс; прокручиваем заведомо дольше (фейковые таймеры, реального ожидания нет).
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(800);
+    });
 
     expect(mocks.httpGetAuth).not.toHaveBeenCalled();
     expect(screen.queryByText(UNKNOWN)).not.toBeInTheDocument();

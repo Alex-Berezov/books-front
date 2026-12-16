@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CategoryModal } from '@/components/admin/categories/CategoryModal';
 import { TranslationForm as CategoryTranslationForm } from '@/components/admin/categories/CategoryTranslationsModal/TranslationForm';
 import { PageForm } from '@/components/admin/pages/PageForm';
@@ -41,8 +41,12 @@ vi.mock('@/components/admin/media/MediaSelectModal', () => ({ MediaSelectModal: 
 
 const longSlug = 'a'.repeat(SLUG_MAX_LENGTH + 1);
 
-// Пауза проверки слага в поле - 500 мс: ждём заведомо дольше, прежде чем сказать «не звали».
-const afterSlugCheckDelay = () => new Promise((resolve) => setTimeout(resolve, 700));
+// Пауза проверки слага в поле - 500 мс: прокручиваем заведомо дольше, прежде чем сказать «не звали».
+// Таймеры фейковые (`shouldAdvanceTime` оставляет `waitFor` рабочим), реального ожидания нет.
+const afterSlugCheckDelay = () =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(700);
+  });
 
 /**
  * LEGACY-437. Форма правки старой записи с неизменным слагом длиннее предела обязана сохраняться, и поле
@@ -50,7 +54,12 @@ const afterSlugCheckDelay = () => new Promise((resolve) => setTimeout(resolve, 7
  * и `SlugInput`. Без этой передачи схемы (`slugMaxLengthSchemas.test.ts`) зелёные, а форма ломается.
  */
 describe('forms hand the stored slug to the length rule (LEGACY-437)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.clearAllMocks();
     mocks.updateTag.mockResolvedValue({});
     mocks.checkSlug.mockResolvedValue({ isUnique: true });

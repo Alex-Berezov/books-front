@@ -83,6 +83,15 @@ export const AuthorForm: FC<AuthorFormProps> = (props) => {
 
   // Active tab state: 'general' | SupportedLang
   const [activeTab, setActiveTab] = useState<string>('general');
+  // Слаги, с которыми форма открылась: неизменный слаг длиннее предела не проверяется и не отказ
+  // (`LEGACY-437`, `T220`) — одна копия на поле слага и на сборку запроса.
+  const keptSlugs = useMemo(
+    () =>
+      Object.fromEntries((author?.translations ?? []).map((t) => [t.language, t.slug])) as Partial<
+        Record<SupportedLang, string>
+      >,
+    [author]
+  );
   // Collapsible SEO panels per language
   const [seoExpanded, setSeoExpanded] = useState<Record<SupportedLang, boolean>>({
     en: false,
@@ -416,7 +425,12 @@ export const AuthorForm: FC<AuthorFormProps> = (props) => {
     const existingLangs = new Set(
       (author?.translations ?? []).map((t) => t.language as SupportedLang)
     );
-    const request = buildAuthorRequest({ general, translations }, existingLangs, checker);
+    const request = buildAuthorRequest(
+      { general, translations },
+      existingLangs,
+      checker,
+      keptSlugs
+    );
     if (request.kind === 'error') {
       enqueueSnackbar(request.message, { variant: 'error' });
       return;
@@ -618,6 +632,7 @@ export const AuthorForm: FC<AuthorFormProps> = (props) => {
                     lang={langKey}
                     mode={isEditMode ? 'edit' : 'create'}
                     autoGenerate={!isEditMode || !trans.slug}
+                    keptSlug={keptSlugs[langKey]}
                   />
                 </div>
 

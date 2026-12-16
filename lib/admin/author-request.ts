@@ -10,6 +10,7 @@ import {
 } from '@/lib/admin/author-page-blocks';
 import { SUPPORTED_LANGS, type SupportedLang } from '@/lib/i18n/lang';
 import { isAbsoluteHttpUrl } from '@/lib/utils/http-url';
+import { isSlugLengthAllowed, SLUG_MAX_LENGTH } from '@/lib/utils/slug';
 import type { AuthorFormValues, AuthorTranslationForm } from '@/lib/admin/author-form-state';
 import type { AuthorBlockValues } from '@/lib/admin/author-page-blocks.schema';
 import type { AuthorValidation } from '@/lib/admin/load-author-validation';
@@ -54,11 +55,20 @@ type TranslationResult =
 const buildTranslation = (
   langKey: SupportedLang,
   transData: AuthorTranslationForm,
-  checker: AuthorChecker
+  checker: AuthorChecker,
+  keptSlug: string | undefined
 ): TranslationResult => {
   const LANG = langKey.toUpperCase();
   if (!transData.slug.trim()) {
     return { kind: 'error', message: `Slug is required for language ${LANG}` };
+  }
+  // Предел длины — только у нового или изменённого слага, как на бэкенде (`LEGACY-437`, `T220`):
+  // иначе `check-slug` отвечает 400 и поле пишет «не удалось проверить» вместо причины.
+  if (!isSlugLengthAllowed(transData.slug.trim(), keptSlug)) {
+    return {
+      kind: 'error',
+      message: `Slug is too long for language ${LANG}: at most ${SLUG_MAX_LENGTH} characters`,
+    };
   }
 
   const seoData: Record<string, string | number> = {};
@@ -134,7 +144,9 @@ const buildTranslation = (
 export const buildAuthorRequest = (
   values: AuthorFormValues,
   existingLangs: ReadonlySet<SupportedLang>,
-  checker: AuthorChecker
+  checker: AuthorChecker,
+  /** Слаги, с которыми форма открылась, по языкам: неизменный слаг длиннее предела не отказ. */
+  keptSlugs: Partial<Record<SupportedLang, string>> = {}
 ): AuthorRequestResult => {
   const issues: AuthorDataIssue[] = [];
   const translations: AuthorTranslation[] = [];
@@ -160,7 +172,7 @@ export const buildAuthorRequest = (
       }
       continue;
     }
-    const result = buildTranslation(langKey, transData, checker);
+    const result = buildTranslation(langKey, transData, checker, keptSlugs[langKey]);
     if (result.kind === 'error') return result;
     translations.push(result.translation);
     issues.push(...result.issues);

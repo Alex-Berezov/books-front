@@ -176,7 +176,8 @@ export const requiredContentFieldsFor = (version?: {
  */
 export const buildBookVersionSchema = (required: RequiredContentFields, keptSlug?: string) =>
   bookVersionBaseSchema.superRefine((data, ctx) => {
-    // `isValidSlug` — зеркало `SLUG_PATTERN` DTO версии на бэкенде (`LEGACY-437`).
+    // `isValidSlug` — зеркало `SLUG_PATTERN` у изменённого слага версии на бэкенде (`assertChangedSlugFormat`
+    // в `BookVersionService.update`, `LEGACY-437`, `T220`).
     // Длина — там же: у версии без своего слага поле показывает `Book.slug`, а у старых книг он
     // бывает длиннее предела (бэкенд ввёл его на записи `Book.slug` позже); нетронутый слаг
     // не уходит на сервер и не должен запирать сохранение.

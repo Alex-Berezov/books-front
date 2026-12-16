@@ -118,4 +118,41 @@ describe('buildAuthorRequest', () => {
       message: 'At least one translation with a name is required',
     });
   });
+
+  describe('предел длины слага (LEGACY-437, T220)', () => {
+    const longSlug = 'a'.repeat(101);
+
+    it('отбивает новый слаг длиннее предела до запроса', () => {
+      const values = withEnglish();
+      values.translations.en.slug = longSlug;
+      expect(buildAuthorRequest(values, NO_LANGS, checker)).toEqual({
+        kind: 'error',
+        message: 'Slug is too long for language EN: at most 100 characters',
+      });
+    });
+
+    it('пропускает неизменный слаг длиннее предела и слаг на пределе', () => {
+      const values = withEnglish();
+      values.translations.en.slug = longSlug;
+      const kept = buildAuthorRequest(values, new Set<SupportedLang>(['en']), checker, {
+        en: longSlug,
+      });
+      expect(kept.kind).toBe('ok');
+
+      values.translations.en.slug = 'a'.repeat(100);
+      expect(buildAuthorRequest(values, NO_LANGS, checker).kind).toBe('ok');
+    });
+
+    it('сохранённый слаг одного языка не прощает длинный слаг другого', () => {
+      const values = withEnglish();
+      values.translations.fr.name = 'Léon Tolstoï';
+      values.translations.fr.slug = longSlug;
+      expect(
+        buildAuthorRequest(values, new Set<SupportedLang>(['en']), checker, { en: longSlug })
+      ).toEqual({
+        kind: 'error',
+        message: 'Slug is too long for language FR: at most 100 characters',
+      });
+    });
+  });
 });
