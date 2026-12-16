@@ -80,7 +80,7 @@ vi.mock('@/api/hooks/useAuth', () => ({
 // Mock useTranslation
 vi.mock('@/lib/i18n/useTranslation', () => ({
   useTranslation: () => ({
-    t: (key: string) => {
+    t: (key: string, params?: Record<string, string | number>) => {
       const translations: Record<string, string> = {
         'profile.cabinet': 'Personal Profile',
         'profile.email': 'Email address',
@@ -107,6 +107,7 @@ vi.mock('@/lib/i18n/useTranslation', () => ({
         'profile.noActivities': 'You have not left any reviews or comments yet.',
         'profile.exploreCatalog': 'Explore Catalog',
         'profile.invalidNickname': 'Nickname must contain only letters, numbers and underscores.',
+        'profile.nicknameLength': 'Nickname must be {min} to {max} characters long.',
         'profile.unauthTitle': 'Personal Profile',
         'profile.unauthText':
           'Sign in to manage your profile, customize your unique nickname, and view your reviews.',
@@ -115,7 +116,11 @@ vi.mock('@/lib/i18n/useTranslation', () => ({
         'common.retry': 'Try again',
         'common.serverError': 'Server error. Please try again later.',
       };
-      return translations[key] || key;
+      const text = translations[key] || key;
+      return Object.entries(params ?? {}).reduce(
+        (acc, [name, value]) => acc.replace(`{${name}}`, String(value)),
+        text
+      );
     },
     lang: 'en',
     dict: {},
@@ -696,6 +701,239 @@ describe('ProfilePage', () => {
     });
   });
 
+  // T222 (LEGACY-471): имя Google из одного знака ручка отбивает (`@MinLength(2)`). Несменённое имя
+  // не уходит вовсе, иначе оно запирало бы смену ника и аватара тем же 400.
+  it('does not resend an unchanged name, so a legacy one-letter name does not block the nickname', async () => {
+    vi.mocked(useSession).mockReturnValue({
+      data: { user: { email: 'john@example.com' } },
+      status: 'authenticated',
+    } as unknown as ReturnType<typeof useSession>);
+    vi.mocked(useAuthHooks.useMe).mockReturnValue({
+      data: {
+        email: 'john@example.com',
+        name: 'J',
+        nickname: 'john_doe',
+        avatarUrl: '',
+        roles: ['USER'],
+      },
+      isLoading: false,
+    } as unknown as ReturnType<typeof useAuthHooks.useMe>);
+    vi.mocked(useAuthHooks.useUserActivities).mockReturnValue(activitiesQuery([activitiesPage()]));
+    const mutateAsyncMock = vi.fn().mockResolvedValue({});
+    vi.mocked(useAuthHooks.useUpdateProfile).mockReturnValue({
+      mutateAsync: mutateAsyncMock,
+      isPending: false,
+    } as unknown as ReturnType<typeof useAuthHooks.useUpdateProfile>);
+
+    render(<ProfilePage />);
+    fireEvent.change(screen.getByLabelText(/Unique Nickname/i), { target: { value: 'john_new' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save Changes/i }));
+
+    await waitFor(() => expect(mutateAsyncMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => {
+      expect(mutateAsyncMock).toHaveBeenCalledWith({
+        name: undefined,
+        nickname: 'john_new',
+        avatarUrl: undefined,
+      });
+    });
+  });
+
+  // T222 (LEGACY-471): границы ника включительны — 3 и 30 знаков ручка принимает, форма тоже.
+  it.each([['abc'], ['n'.repeat(30)]])(
+    'sends a changed nickname of boundary length %#',
+    async (value) => {
+      vi.mocked(useSession).mockReturnValue({
+        data: { user: { email: 'john@example.com' } },
+        status: 'authenticated',
+      } as unknown as ReturnType<typeof useSession>);
+      vi.mocked(useAuthHooks.useMe).mockReturnValue({
+        data: {
+          email: 'john@example.com',
+          name: 'John Doe',
+          nickname: 'john_doe',
+          avatarUrl: '',
+          roles: ['USER'],
+        },
+        isLoading: false,
+      } as unknown as ReturnType<typeof useAuthHooks.useMe>);
+      vi.mocked(useAuthHooks.useUserActivities).mockReturnValue(
+        activitiesQuery([activitiesPage()])
+      );
+      const mutateAsyncMock = vi.fn().mockResolvedValue({});
+      vi.mocked(useAuthHooks.useUpdateProfile).mockReturnValue({
+        mutateAsync: mutateAsyncMock,
+        isPending: false,
+      } as unknown as ReturnType<typeof useAuthHooks.useUpdateProfile>);
+
+      render(<ProfilePage />);
+      fireEvent.change(screen.getByLabelText(/Unique Nickname/i), { target: { value } });
+      fireEvent.click(screen.getByRole('button', { name: /Save Changes/i }));
+
+      await waitFor(() => expect(mutateAsyncMock).toHaveBeenCalledTimes(1));
+      expect(mutateAsyncMock).toHaveBeenCalledWith({
+        name: undefined,
+        nickname: value,
+        avatarUrl: undefined,
+      });
+      expect(toast.error).not.toHaveBeenCalled();
+    }
+  );
+
+  // T222 (LEGACY-471): несменённый ник не проверяется по шаблону — сохранённый до `@Matches`
+  // ник с дефисом не запирает смену имени.
+  it('does not pattern-check an unchanged legacy nickname', async () => {
+    vi.mocked(useSession).mockReturnValue({
+      data: { user: { email: 'john@example.com' } },
+      status: 'authenticated',
+    } as unknown as ReturnType<typeof useSession>);
+    vi.mocked(useAuthHooks.useMe).mockReturnValue({
+      data: {
+        email: 'john@example.com',
+        name: 'John Doe',
+        nickname: 'john-doe',
+        avatarUrl: '',
+        roles: ['USER'],
+      },
+      isLoading: false,
+    } as unknown as ReturnType<typeof useAuthHooks.useMe>);
+    vi.mocked(useAuthHooks.useUserActivities).mockReturnValue(activitiesQuery([activitiesPage()]));
+    const mutateAsyncMock = vi.fn().mockResolvedValue({});
+    vi.mocked(useAuthHooks.useUpdateProfile).mockReturnValue({
+      mutateAsync: mutateAsyncMock,
+      isPending: false,
+    } as unknown as ReturnType<typeof useAuthHooks.useUpdateProfile>);
+
+    render(<ProfilePage />);
+    fireEvent.change(screen.getByLabelText(/Full Name/i), { target: { value: 'John Updated' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save Changes/i }));
+
+    await waitFor(() => expect(mutateAsyncMock).toHaveBeenCalledTimes(1));
+    expect(mutateAsyncMock).toHaveBeenCalledWith({
+      name: 'John Updated',
+      nickname: undefined,
+      avatarUrl: undefined,
+    });
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  // T222: база сравнения — ответ сохранения, а не кэш `me`, который после сохранения только
+  // инвалидируется. Возврат к прежнему имени, пока кэш не перечитан, обязан уйти в запрос.
+  it('compares against the last saved profile, not the stale cache', async () => {
+    vi.mocked(useSession).mockReturnValue({
+      data: { user: { email: 'john@example.com' } },
+      status: 'authenticated',
+    } as unknown as ReturnType<typeof useSession>);
+    vi.mocked(useAuthHooks.useMe).mockReturnValue({
+      data: {
+        email: 'john@example.com',
+        name: 'John Doe',
+        nickname: 'john_doe',
+        avatarUrl: '',
+        roles: ['USER'],
+      },
+      isLoading: false,
+    } as unknown as ReturnType<typeof useAuthHooks.useMe>);
+    vi.mocked(useAuthHooks.useUserActivities).mockReturnValue(activitiesQuery([activitiesPage()]));
+    const mutateAsyncMock = vi
+      .fn()
+      .mockResolvedValueOnce({ name: 'Anna', nickname: 'john_doe', avatarUrl: '' })
+      .mockResolvedValueOnce({ name: 'John Doe', nickname: 'john_doe', avatarUrl: '' });
+    vi.mocked(useAuthHooks.useUpdateProfile).mockReturnValue({
+      mutateAsync: mutateAsyncMock,
+      isPending: false,
+    } as unknown as ReturnType<typeof useAuthHooks.useUpdateProfile>);
+
+    render(<ProfilePage />);
+    fireEvent.change(screen.getByLabelText(/Full Name/i), { target: { value: 'Anna' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save Changes/i }));
+    await waitFor(() => expect(mutateAsyncMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1));
+
+    fireEvent.change(screen.getByLabelText(/Full Name/i), { target: { value: 'John Doe' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save Changes/i }));
+
+    await waitFor(() => expect(mutateAsyncMock).toHaveBeenCalledTimes(2));
+    expect(mutateAsyncMock).toHaveBeenLastCalledWith({
+      name: 'John Doe',
+      nickname: undefined,
+      avatarUrl: undefined,
+    });
+  });
+
+  // T222: очищенный ник не проверяется на длину и уходит как «не менять» (`undefined`), как до правки.
+  it('does not length-check a cleared nickname', async () => {
+    vi.mocked(useSession).mockReturnValue({
+      data: { user: { email: 'john@example.com' } },
+      status: 'authenticated',
+    } as unknown as ReturnType<typeof useSession>);
+    vi.mocked(useAuthHooks.useMe).mockReturnValue({
+      data: {
+        email: 'john@example.com',
+        name: 'John Doe',
+        nickname: 'john_doe',
+        avatarUrl: '',
+        roles: ['USER'],
+      },
+      isLoading: false,
+    } as unknown as ReturnType<typeof useAuthHooks.useMe>);
+    vi.mocked(useAuthHooks.useUserActivities).mockReturnValue(activitiesQuery([activitiesPage()]));
+    const mutateAsyncMock = vi.fn().mockResolvedValue({});
+    vi.mocked(useAuthHooks.useUpdateProfile).mockReturnValue({
+      mutateAsync: mutateAsyncMock,
+      isPending: false,
+    } as unknown as ReturnType<typeof useAuthHooks.useUpdateProfile>);
+
+    render(<ProfilePage />);
+    fireEvent.change(screen.getByLabelText(/Unique Nickname/i), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save Changes/i }));
+
+    await waitFor(() => expect(mutateAsyncMock).toHaveBeenCalledTimes(1));
+    expect(mutateAsyncMock).toHaveBeenCalledWith({
+      name: undefined,
+      nickname: undefined,
+      avatarUrl: undefined,
+    });
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  // T222 (LEGACY-471): длина ника 3–30 проверяется до запроса, у сменённого ника.
+  it.each([
+    ['ab', 'too short'],
+    ['n'.repeat(31), 'too long'],
+  ])('rejects a changed nickname %#, %s, before the request', async (value) => {
+    vi.mocked(useSession).mockReturnValue({
+      data: { user: { email: 'john@example.com' } },
+      status: 'authenticated',
+    } as unknown as ReturnType<typeof useSession>);
+    vi.mocked(useAuthHooks.useMe).mockReturnValue({
+      data: {
+        email: 'john@example.com',
+        name: 'John Doe',
+        nickname: 'john_doe',
+        avatarUrl: '',
+        roles: ['USER'],
+      },
+      isLoading: false,
+    } as unknown as ReturnType<typeof useAuthHooks.useMe>);
+    vi.mocked(useAuthHooks.useUserActivities).mockReturnValue(activitiesQuery([activitiesPage()]));
+    const mutateAsyncMock = vi.fn();
+    vi.mocked(useAuthHooks.useUpdateProfile).mockReturnValue({
+      mutateAsync: mutateAsyncMock,
+      isPending: false,
+    } as unknown as ReturnType<typeof useAuthHooks.useUpdateProfile>);
+
+    render(<ProfilePage />);
+    fireEvent.change(screen.getByLabelText(/Unique Nickname/i), { target: { value } });
+    fireEvent.click(screen.getByRole('button', { name: /Save Changes/i }));
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith('Nickname must be 3 to 30 characters long.');
+    });
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(mutateAsyncMock).not.toHaveBeenCalled();
+  });
+
   /**
    * 🔴 `LEGACY-053`: страница печатала посетителю `err.message` — английский текст
    * бэкенда или запасную фразу транспорта. Сторож краснеет на возврате: в тосте
@@ -835,7 +1073,7 @@ describe('ProfilePage', () => {
 
       await waitFor(() => expect(mutateAsyncMock).toHaveBeenCalledTimes(1));
       expect(mutateAsyncMock).toHaveBeenCalledWith({
-        name: 'John Doe',
+        name: undefined,
         // Несменённый ник не уходит (LEGACY-471).
         nickname: undefined,
         avatarUrl: 'https://cdn.example.com/new.png',

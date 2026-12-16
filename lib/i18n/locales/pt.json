@@ -441,6 +441,7 @@
     "loadMore": "Mostrar mais",
     "exploreCatalog": "Explorar catálogo",
     "invalidNickname": "O apelido deve conter apenas letras, números e sublinhados.",
+    "nicknameLength": "O apelido deve ter de {min} a {max} caracteres.",
     "unauthTitle": "Perfil Pessoal",
     "unauthText": "Faça login para gerenciar seu perfil, personalizar seu apelido único e visualizar suas avaliações.",
     "signIn": "Entrar",

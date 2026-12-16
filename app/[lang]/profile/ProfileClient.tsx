@@ -11,15 +11,22 @@ import { Button } from '@/components/common/Button';
 import { Skeleton, SkeletonBlock } from '@/components/common/Skeleton';
 import { PageBackButton } from '@/components/public/navigation';
 import { USER_ACTIVITIES_PAGE_SIZE } from '@/lib/constants/pagination';
+import {
+  NICKNAME_MAX_LENGTH,
+  NICKNAME_MIN_LENGTH,
+  NICKNAME_PATTERN,
+} from '@/lib/constants/profile';
 import { publicErrorKey } from '@/lib/errors';
 import { getLocaleTag } from '@/lib/i18n/lang';
 import { useTranslation } from '@/lib/i18n/useTranslation';
 import { isOptimizableHost } from '@/lib/utils/image-host';
 import { logError } from '@/lib/utils/log-error';
 import { toast } from '@/lib/utils/toast';
-import type { UserActivity } from '@/types/api-schema';
+import type { UserActivity, UserProfileResponse } from '@/types/api-schema';
 import { HiddenNotice } from './HiddenNotice';
 import styles from './profile.module.scss';
+
+type ProfileBaseline = Pick<UserProfileResponse, 'name' | 'nickname' | 'avatarUrl'>;
 
 export default function ProfileClient() {
   const router = useRouter();
@@ -58,12 +65,17 @@ export default function ProfileClient() {
   const [nickname, setNickname] = useState('');
   const [avatarUrl, setAvatarUrl] = useState('');
   const [uploadPercent, setUploadPercent] = useState<number | null>(null);
+  // База сравнения «поле сменено» — последнее, что сохранено на сервере (`T222`): кэш `me` после
+  // сохранения только инвалидируется, и пока он не перечитан (или перечитать не удалось), сравнение
+  // с ним сочло бы возврат к прежнему значению «без изменений» и ничего не отправило.
+  const [saved, setSaved] = useState<ProfileBaseline | null>(null);
 
   useEffect(() => {
     if (user) {
       setName(user.name || '');
       setNickname(user.nickname || '');
       setAvatarUrl(user.avatarUrl || '');
+      setSaved({ name: user.name, nickname: user.nickname, avatarUrl: user.avatarUrl });
     }
   }, [user]);
 
@@ -93,31 +105,48 @@ export default function ProfileClient() {
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    // Nickname validation: alphanumerics and underscores only
-    if (nickname) {
-      const pattern = /^[a-zA-Z0-9_]+$/;
-      if (!pattern.test(nickname)) {
+    // В запрос уходит только сменённое поле (`T94`, `LEGACY-471`, `T222`): сохранённое значение,
+    // которое ручка сегодня отбила бы, при повторной отправке запирало бы смену остальных полей.
+    // Ник: ручка режет ник длиннее 30, а сохранённый до потолка ник запер бы имя и аватар.
+    const trimmedNickname = nickname.trim();
+    const nicknameChanged = trimmedNickname !== (saved?.nickname ?? '').trim();
+    // Шаблон и длина 3–30 проверяются до запроса и только у сменённого ника (`T222`): несменённый
+    // не уходит вовсе, и сохранённый до правил ник не запирает имя и аватар.
+    if (nicknameChanged && trimmedNickname) {
+      if (!NICKNAME_PATTERN.test(trimmedNickname)) {
         toast.error(t('profile.invalidNickname'));
         return;
       }
+      if (
+        trimmedNickname.length < NICKNAME_MIN_LENGTH ||
+        trimmedNickname.length > NICKNAME_MAX_LENGTH
+      ) {
+        toast.error(
+          t('profile.nicknameLength', { min: NICKNAME_MIN_LENGTH, max: NICKNAME_MAX_LENGTH })
+        );
+        return;
+      }
     }
+    // Имя: ручка требует 2–100 знаков. Имя Google, сохранённое до обрезки (больше 100)
+    // или из одного знака, при каждой отправке запирало бы смену ника и аватара.
+    const trimmedName = name.trim();
+    const nameChanged = trimmedName !== (saved?.name ?? '').trim();
 
     // Аватар уходит, только если он сменён загрузкой (`T94`, решение арбитра 03.10.2026): ручка
     // проверяет `avatarUrl` как абсолютный http(s), а адрес, сохранённый до этого правила,
     // при повторной отправке запер бы смену имени и ника. Без ключа ручка аватар не трогает.
     const trimmedAvatarUrl = avatarUrl.trim();
-    const avatarChanged = trimmedAvatarUrl !== (user?.avatarUrl ?? '').trim();
-    // Ник — тем же правилом (`LEGACY-471`): ручка режет ник длиннее 30, а сохранённый
-    // до потолка ник при повторной отправке запер бы смену имени и аватара.
-    const trimmedNickname = nickname.trim();
-    const nicknameChanged = trimmedNickname !== (user?.nickname ?? '').trim();
+    const avatarChanged = trimmedAvatarUrl !== (saved?.avatarUrl ?? '').trim();
 
     try {
-      await updateProfileMutation.mutateAsync({
-        name: name.trim() || undefined,
+      const updated = await updateProfileMutation.mutateAsync({
+        name: nameChanged ? trimmedName || undefined : undefined,
         nickname: nicknameChanged ? trimmedNickname || undefined : undefined,
         avatarUrl: avatarChanged ? trimmedAvatarUrl || undefined : undefined,
       });
+      if (updated) {
+        setSaved({ name: updated.name, nickname: updated.nickname, avatarUrl: updated.avatarUrl });
+      }
       toast.success(t('profile.updateSuccess'));
     } catch (err: unknown) {
       // Английский текст отказа посетителю не показываем (`LEGACY-053`), но занятый
@@ -275,7 +304,7 @@ export default function ProfileClient() {
                     className={styles.input}
                     value={nickname}
                     onChange={(e) => setNickname(e.target.value)}
-                    maxLength={30}
+                    maxLength={NICKNAME_MAX_LENGTH}
                     placeholder={t('profile.nicknamePlaceholder')}
                     aria-describedby="profile-nickname-hint"
                   />

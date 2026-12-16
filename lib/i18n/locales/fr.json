@@ -441,6 +441,7 @@
     "loadMore": "Afficher plus",
     "exploreCatalog": "Explorer le catalogue",
     "invalidNickname": "Le pseudonyme ne doit contenir que des lettres, des chiffres et des traits de soulignement.",
+    "nicknameLength": "Le pseudonyme doit contenir de {min} à {max} caractères.",
     "unauthTitle": "Profil Personnel",
     "unauthText": "Connectez-vous pour gérer votre profil, personnaliser votre pseudonyme unique et afficher vos critiques.",
     "signIn": "Se connecter",
