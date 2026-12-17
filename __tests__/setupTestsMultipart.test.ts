@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { installMultipartShim } from './helpers/multipartShim';
 
 /**
  * Прокладка `setupTests.ts` «multipart bodies under Node 24»: на Node 24 jsdom-овый `File`
@@ -53,10 +54,61 @@ describe('multipart bodies under Node 24 (setupTests)', () => {
     expect(await (b.get('file') as File).text()).toBe('portrait-bytes');
   });
 
-  it('a failed copy still gives the jsdom File back', () => {
+  it('a failed copy of the body still gives the jsdom File back', () => {
+    // Копирование тела (подмена `File` включена) падает на самой форме: `forEach` бросает.
+    const broken = form();
+    broken.forEach = () => {
+      throw new Error('copy failed');
+    };
     const jsdomFile = globalThis.File;
-    expect(() => new Request('not a url', { method: 'POST', body: form() })).toThrow();
+    expect(() => new Request('http://localhost/upload', { method: 'POST', body: broken })).toThrow(
+      'copy failed'
+    );
     expect(globalThis.File).toBe(jsdomFile);
+  });
+
+  it('a failed parse of the body still gives the jsdom File back', async () => {
+    const jsdomFile = globalThis.File;
+    const response = new Response('not a multipart body', {
+      headers: { 'content-type': 'multipart/form-data; boundary=x' },
+    });
+    await expect(response.formData()).rejects.toThrow();
+    expect(globalThis.File).toBe(jsdomFile);
+  });
+
+  it('a read that has not finished keeps the Node File, and the jsdom one returns after it', async () => {
+    const jsdomFile = globalThis.File;
+    const request = new Request('http://localhost/upload', { method: 'POST', body: form() });
+    const pending = request.formData();
+    try {
+      expect(globalThis.File).not.toBe(jsdomFile);
+    } finally {
+      await pending;
+    }
+    expect(globalThis.File).toBe(jsdomFile);
+  });
+
+  it('the shim stays out where the undici Request prototype is Object.prototype', () => {
+    // Подставной `Request` без undici над собой - как в окружении `node`. Без раннего выхода
+    // прокладка записала бы `formData` в `Object.prototype`, то есть во все объекты.
+    const realRequest = globalThis.Request;
+    const realFile = globalThis.File;
+    const responseFormData = Object.getOwnPropertyDescriptor(Response.prototype, 'formData');
+    class BareRequest {}
+    globalThis.Request = BareRequest as unknown as typeof Request;
+    try {
+      installMultipartShim();
+      expect(globalThis.Request).toBe(BareRequest);
+      expect(Object.prototype.hasOwnProperty.call(Object.prototype, 'formData')).toBe(false);
+      expect(Object.getOwnPropertyDescriptor(Response.prototype, 'formData')).toEqual(
+        responseFormData
+      );
+    } finally {
+      delete (Object.prototype as Record<string, unknown>).formData;
+      if (responseFormData) Object.defineProperty(Response.prototype, 'formData', responseFormData);
+      globalThis.Request = realRequest;
+      globalThis.File = realFile;
+    }
   });
 
   it('requests stay requests for instanceof, with and without a body', () => {

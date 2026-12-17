@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import EditBookVersionPage from '@/app/admin/[lang]/books/versions/[id]/page';
@@ -52,38 +51,55 @@ vi.mock('@/api/hooks', () => ({
 const editedVersion = { type: 'text', status: 'draft' };
 /** `published`, с которым страница отдала вкладки Summary и Analysis (T196). */
 const tabPublished: Record<string, unknown> = {};
+/** Props, с которыми страница отдала вкладку SEO (проводка `seoContent`). */
+let seoTabProps: Record<string, unknown> | null = null;
+const applySeoMetaProposal = vi.fn();
 
-vi.mock('@/app/admin/[lang]/books/versions/[id]/useBookVersionLogic', () => ({
-  useBookVersionLogic: () => ({
-    version: {
-      id: 'version-42',
-      bookId: 'b1',
-      title: 'Гамлет',
-      author: 'Шекспир',
-      language: 'es',
-      status: editedVersion.status,
-      type: editedVersion.type,
-      categories: [],
-      tags: [],
+// Вкладка — состояние страницы, как в настоящем хуке: настоящие `BookVersionTabs` (ниже)
+// переключают её кнопками навигации и показывают только содержимое активной вкладки.
+vi.mock('@/app/admin/[lang]/books/versions/[id]/useBookVersionLogic', async () => {
+  const { useState } = await vi.importActual<typeof import('react')>('react');
+  return {
+    useBookVersionLogic: () => {
+      const [activeTab, setActiveTab] = useState('overview');
+      return {
+        version: {
+          id: 'version-42',
+          bookId: 'b1',
+          title: 'Гамлет',
+          author: 'Шекспир',
+          language: 'es',
+          status: editedVersion.status,
+          type: editedVersion.type,
+          categories: [],
+          tags: [],
+        },
+        error: null,
+        isLoading: false,
+        activeTab,
+        setActiveTab,
+        isSubmitting: false,
+        publishBlockedReason: null,
+        handleSubmit: vi.fn(),
+        handlePublishSuccess: vi.fn(),
+        handleUnpublishSuccess: vi.fn(),
+        handleCategoriesChange: vi.fn(),
+        handleTagsChange: vi.fn(),
+        handleImportJson: vi.fn(),
+        applySeoMetaProposal,
+        isImporting: false,
+        router: { push },
+      };
     },
-    error: null,
-    isLoading: false,
-    activeTab: 'overview',
-    setActiveTab: vi.fn(),
-    isSubmitting: false,
-    publishBlockedReason: null,
-    handleSubmit: vi.fn(),
-    handlePublishSuccess: vi.fn(),
-    handleUnpublishSuccess: vi.fn(),
-    handleCategoriesChange: vi.fn(),
-    handleTagsChange: vi.fn(),
-    handleImportJson: vi.fn(),
-    isImporting: false,
-    router: { push },
-  }),
-}));
+  };
+});
 
-vi.mock('@/components/admin/books', () => {
+vi.mock('@/components/admin/books', async () => {
+  // Вкладки настоящие: проводка `summaryContent`/`analysisContent`/`seoContent` страницы
+  // проверяется через сам компонент, а не через заглушку, отдающую все вкладки сразу.
+  const { BookVersionTabs } = await vi.importActual<
+    typeof import('@/components/admin/books/BookVersionTabs')
+  >('@/components/admin/books/BookVersionTabs');
   const Stub = () => null;
   const tab = (name: string) => (props: { published?: boolean }) => {
     tabPublished[name] = props.published;
@@ -92,12 +108,7 @@ vi.mock('@/components/admin/books', () => {
   return {
     BookForm: Stub,
     BookVersionSwitcher: Stub,
-    BookVersionTabs: (props: { summaryContent: ReactNode; analysisContent: ReactNode }) => (
-      <>
-        {props.summaryContent}
-        {props.analysisContent}
-      </>
-    ),
+    BookVersionTabs,
     CategoriesPanel: Stub,
     ListenContentTab: Stub,
     PublishPanel: Stub,
@@ -111,6 +122,14 @@ vi.mock('@/components/admin/books', () => {
     ImportModal: Stub,
   };
 });
+
+// Вкладка SEO грузится страницей через `dynamic(() => import('.../SeoTab'))`, не через баррель.
+vi.mock('@/components/admin/books/SeoTab', () => ({
+  SeoTab: (props: Record<string, unknown>) => {
+    seoTabProps = props;
+    return <p>seo tab</p>;
+  },
+}));
 
 const chapter = (id: string, number: number, title: string, content: string) => ({
   id,
@@ -551,9 +570,54 @@ describe('Вкладки Summary и Analysis знают, что версия о�
     ['draft', false],
   ])('статус %s', (status, published) => {
     editedVersion.status = status;
+    for (const key of Object.keys(tabPublished)) delete tabPublished[key];
     render(<EditBookVersionPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'Summary' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Analysis' }));
     expect(tabPublished).toEqual({ summary: published, analysis: published });
   });
+});
+
+describe('Вкладка SEO получает данные страницы (F09-2)', () => {
+  afterEach(() => {
+    sessionResult.data = { user: { roles: ['admin'] } };
+    sessionResult.status = 'authenticated';
+  });
+
+  it.each([
+    ['admin', ['admin'], 'authenticated', true, true],
+    ['content_manager', ['content_manager'], 'authenticated', false, true],
+    ['lawyer', ['lawyer'], 'authenticated', false, false],
+    ['сессия грузится', ['admin'], 'loading', false, null],
+    [
+      'admin с ошибкой обновления сессии',
+      ['admin'],
+      'authenticated',
+      false,
+      false,
+      'RefreshFailed',
+    ],
+  ])(
+    '%s: versionId и язык из адреса, права из сессии',
+    async (_, roles, status, isAdmin, isEditor, error?: string) => {
+      seoTabProps = null;
+      sessionResult.data = { user: { roles }, ...(error ? { error } : {}) };
+      sessionResult.status = status;
+      render(<EditBookVersionPage />);
+      expect(screen.queryByText('seo tab')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'SEO' }));
+      await screen.findByText('seo tab');
+      expect(seoTabProps as Record<string, unknown> | null).toMatchObject({
+        versionId: 'version-42',
+        lang: 'es',
+        isAdmin,
+        isEditor,
+      });
+      // `seoTabProps` пишет заглушка: сужение TS после `= null` его не видит.
+      const props = seoTabProps as Record<string, unknown> | null;
+      expect(props?.onUseMetaProposal).toBe(applySeoMetaProposal);
+    }
+  );
 });
 
 describe('Страница предпросмотра', () => {

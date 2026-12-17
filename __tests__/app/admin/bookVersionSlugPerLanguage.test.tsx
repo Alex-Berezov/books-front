@@ -145,6 +145,11 @@ describe('слаг языковой версии', () => {
       expect(
         renderHook(() => useBookVersionLogic('version-ru'), { wrapper }).result.current.activeTab
       ).toBe('world');
+      // F09-2: вкладка «SEO».
+      window.history.pushState({}, '', '/admin/en/books/versions/version-ru?tab=seo');
+      expect(
+        renderHook(() => useBookVersionLogic('version-ru'), { wrapper }).result.current.activeTab
+      ).toBe('seo');
       window.history.pushState({}, '', '/admin/en/books/versions/version-ru?tab=nonsense');
       expect(
         renderHook(() => useBookVersionLogic('version-ru'), { wrapper }).result.current.activeTab
