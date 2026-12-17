@@ -9,13 +9,16 @@ import { ApiError } from '@/types/api';
 import type { LlmModel, LlmStageSetting } from '@/types/api-schema';
 import styles from './LlmSettings.module.scss';
 import {
+  batchAlertDescription,
   batchModelIds,
   type StageBatchModels,
   isModelsUnavailable,
+  NO_ANSWER_ALERT,
   modelOptionLabel,
   modelPriceLabel,
   toStageDraft,
   toStageRequest,
+  unpricedAlertDescription,
   validateStageDraft,
   type StageDraft,
 } from './llmSettings.utils';
@@ -207,22 +210,25 @@ export const LlmStageForm: FC<LlmStageFormProps> = ({ setting, models, catalogKn
           type="warning"
           showIcon
           message={batchAlertTitle(batchModels)}
-          description={
-            (batchModels.fallbackOnly
-              ? 'Half price. When the main model fails, the call to these fallbacks waits for OpenRouter Batch API: usually minutes, up to 24 hours. '
-              : 'Half price, but every call waits for OpenRouter Batch API: usually minutes, up to 24 hours. ' +
-                'A translation calls the model piece by piece, so a book language can take days. ') +
-            'OpenRouter keeps the request text for 30 days (no zero data retention).'
-          }
+          description={batchAlertDescription(batchModels)}
         />
       )}
-      {batchModels.unpriced.length > 0 && (
+      {batchModels.noAnswer && (
+        <Alert
+          className={styles.alert}
+          type="error"
+          showIcon
+          message="This stage cannot answer"
+          description={NO_ANSWER_ALERT}
+        />
+      )}
+      {batchModels.unpriced.length > 0 && !batchModels.noAnswer && (
         <Alert
           className={styles.alert}
           type="warning"
           showIcon
           message={`Not used in batch mode (no fixed price): ${batchModels.unpriced.join(', ')}`}
-          description="A batch model without a fixed price is skipped by the server: the next fallback answers instead."
+          description={unpricedAlertDescription(batchModels)}
         />
       )}
 

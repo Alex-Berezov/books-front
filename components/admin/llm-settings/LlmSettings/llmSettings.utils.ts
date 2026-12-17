@@ -24,8 +24,20 @@ export interface StageBatchModels {
   ids: string[];
   /** Батчем не пойдут — модели Batch API без фиксированной цены: бэкенд их пропускает. */
   unpriced: string[];
-  /** Все `ids` — только запасные: батч ждут лишь вызовы, на которых основная отказала. */
+  /**
+   * Первой отвечает не модель из `ids`: батч ждут лишь вызовы, на которых она отказала. Первая —
+   * первая модель цепочки, которую сервер не пропускает всегда (`alwaysSkipped`).
+   */
   fallbackOnly: boolean;
+  /** Первая модель из `unpriced` после последней, которая может ответить: с неё отвечать некому. */
+  unpricedLast: string | null;
+  /**
+   * Последняя модель, которая может ответить, если она из `ids`: вызов вне задачи или после обрыва
+   * сервер на ней пропускает, и он кончается отказом.
+   */
+  batchLast: string | null;
+  /** Сервер пропускает всегда каждую модель цепочки: этап не ответит ни на один вызов. */
+  noAnswer: boolean;
   /** `null` — признак из каталога; иначе модели угаданы по суффиксу `:batch`, и почему. */
   guess: BatchGuessReason | null;
 }
@@ -33,14 +45,40 @@ export interface StageBatchModels {
 const isBatchName = (id: string): boolean => id.endsWith(':batch');
 
 /**
+ * Признаки цепочки по одному списку моделей, которые сервер пропускает на каждом вызове: первая
+ * и последняя из остальных решают, батч ли отвечает первым и что будет, когда батч пропущен.
+ */
+const chainTraits = (
+  chosen: string[],
+  ids: string[],
+  unpriced: string[],
+  alwaysSkipped: string[]
+): Pick<StageBatchModels, 'fallbackOnly' | 'unpricedLast' | 'batchLast' | 'noAnswer'> => {
+  const answering = chosen.filter((id) => !alwaysSkipped.includes(id));
+  const first = answering[0];
+  const last = answering[answering.length - 1];
+  // Этап не отвечает вовсе — это своя плашка (`noAnswer`), «после последней» не считается.
+  const tail = last === undefined ? [] : chosen.slice(chosen.indexOf(last) + 1);
+  const unpricedTail = tail.filter((id) => unpriced.includes(id));
+  return {
+    fallbackOnly: ids.length > 0 && first !== undefined && !ids.includes(first),
+    unpricedLast: unpricedTail[0] ?? null,
+    batchLast: last !== undefined && ids.includes(last) ? last : null,
+    noAnswer: chosen.length > 0 && answering.length === 0,
+  };
+};
+
+/**
  * Модели черновика этапа, которые пойдут через Batch API: экран предупреждает о сроке ответа и
  * хранении данных (решения арбитра 14.11.2026, `books-app-docs/ai-context/decisions-log.md`).
  * Правило — копия бэкенда (`isExplicitBatch` и `batchSkipReason` в
- * `books/src/modules/llm/openrouter-batch.ts`, `openrouter.client.ts`; перечень копий —
+ * `books/src/modules/llm/openrouter-batch.ts`; перечень копий —
  * `books-app-docs/ai-context/folder-structure.md`): флаг каталога `batchOnly`, явный суффикс
- * `:batch` и фиксированная цена; модель без цены бэкенд пропускает — она в `unpriced`.
- * Каталог не загрузился, пуст или без поля `batchOnly` (бэкенд старше фронта) — «не знаю» не
- * читается как «батча нет»: модели с `:batch` в имени — догадкой с причиной в `guess`.
+ * `:batch` и фиксированная цена. Сервер пропускает всегда: Batch API без цены (`unpriced`,
+ * `batch_no_fixed_price`), Batch API без `:batch` (`batch_unmarked`) и `:batch` без флага
+ * каталога (`batch_unknown`). Каталог не загрузился, пуст или без поля `batchOnly` (бэкенд
+ * старше фронта) — «не знаю» не читается как «батча нет»: модели с `:batch` в имени — догадкой
+ * с причиной в `guess`, пропускаемых не знаем.
  */
 export const batchModelIds = (
   draft: Pick<StageDraft, 'model' | 'fallbacks'>,
@@ -48,29 +86,25 @@ export const batchModelIds = (
   catalogKnown: boolean
 ): StageBatchModels => {
   const chosen = [...new Set([draft.model, ...draft.fallbacks])];
-  const fallbackOnly = (ids: string[]) => ids.length > 0 && !ids.includes(draft.model);
   const flagged = models.length > 0 && models.every((m) => typeof m.batchOnly === 'boolean');
   if (!catalogKnown || !flagged) {
     const ids = chosen.filter(isBatchName);
     return {
       ids,
       unpriced: [],
-      fallbackOnly: fallbackOnly(ids),
+      ...chainTraits(chosen, ids, [], []),
       guess: !catalogKnown || models.length === 0 ? 'no_catalog' : 'no_flag',
     };
   }
   const byId = new Map(models.map((model) => [model.id, model]));
-  const batch = chosen.filter((id) => {
-    const model = byId.get(id);
-    return model !== undefined && model.batchOnly && isBatchName(id);
-  });
+  const batchOnly = (id: string) => byId.get(id)?.batchOnly === true;
+  const batch = chosen.filter((id) => batchOnly(id) && isBatchName(id));
   const ids = batch.filter((id) => !hasNoFixedPrice(byId.get(id) as LlmModel));
-  return {
-    ids,
-    unpriced: batch.filter((id) => !ids.includes(id)),
-    fallbackOnly: fallbackOnly(ids),
-    guess: null,
-  };
+  const unpriced = batch.filter((id) => !ids.includes(id));
+  const alwaysSkipped = chosen.filter(
+    (id) => unpriced.includes(id) || batchOnly(id) !== isBatchName(id)
+  );
+  return { ids, unpriced, ...chainTraits(chosen, ids, unpriced, alwaysSkipped), guess: null };
 };
 
 /**
@@ -253,3 +287,40 @@ export const toStageRequest = (
     maxPricePerMTok: (keepDefault('maxPricePerMTok') && allPriced) || cap === '' ? null : cap,
   };
 };
+
+/**
+ * Текст предупреждения о батче. Сервер пропускает модель Batch API вне задачи исполнителя
+ * (`batch_needs_task`) и после обрыва прежней модели цепочки (`batch_after_truncation`) —
+ * экран называет это словами (копия `batchSkipReason` в `books/src/modules/llm/openrouter-batch.ts`).
+ */
+export const batchAlertDescription = ({
+  fallbackOnly,
+  batchLast,
+}: Pick<StageBatchModels, 'fallbackOnly' | 'batchLast'>): string =>
+  (fallbackOnly
+    ? 'Half price. When the first model of the chain that can answer fails, the call to these fallbacks waits for OpenRouter Batch API: usually minutes, up to 24 hours. '
+    : 'Half price, but every call of a background task waits for OpenRouter Batch API: usually minutes, up to 24 hours. ' +
+      'A translation calls the model piece by piece, so a book language can take days. ') +
+  'A call outside a background task, or after an earlier model of the chain was cut off, skips the batch model' +
+  (batchLast
+    ? `: no model after ${batchLast} can answer, so such a call fails there. `
+    : ' and goes to the next one. ') +
+  'OpenRouter keeps the request text for 30 days (no zero data retention).';
+
+/**
+ * Текст у моделей Batch API без цены: вызов идёт к следующей модели, которая может ответить; после
+ * `unpricedLast` такой нет — это сказано отдельно.
+ */
+export const unpricedAlertDescription = ({
+  unpricedLast,
+}: Pick<StageBatchModels, 'unpricedLast'>): string =>
+  unpricedLast
+    ? `A batch model without a fixed price is skipped by the server. A call that reaches ${unpricedLast} fails: no model from it on can answer.`
+    : 'A batch model without a fixed price is skipped by the server: the next model that can answer takes the call.';
+
+/**
+ * Этап, у которого сервер пропускает каждую модель (`noAnswer`): без цены, Batch API без `:batch`,
+ * `:batch` без флага каталога — показывается отдельно, при любой причине пропуска.
+ */
+export const NO_ANSWER_ALERT =
+  'The server skips every model of this chain (a batch model without a fixed price, a batch-only model without :batch, or a :batch model the list does not mark as batch): the stage fails every call.';

@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   addMoney,
+  batchAlertDescription,
   batchModelIds,
   formatMoney,
   isPositiveMoney,
@@ -10,6 +11,7 @@ import {
   normalizeMoney,
   toStageDraft,
   toStageRequest,
+  unpricedAlertDescription,
   validateStageDraft,
   type StageDraft,
 } from '@/components/admin/llm-settings/LlmSettings/llmSettings.utils';
@@ -204,7 +206,15 @@ describe('batchModelIds — модели Batch API у этапа (решения
   it('по правилу бэкенда: флаг каталога + суффикс :batch + цена; по порядку, без повторов', () => {
     expect(
       batchModelIds({ model: 'b:batch', fallbacks: ['a', 'a:batch', 'b:batch'] }, models, true)
-    ).toEqual({ ids: ['b:batch', 'a:batch'], unpriced: [], fallbackOnly: false, guess: null });
+    ).toEqual({
+      ids: ['b:batch', 'a:batch'],
+      unpriced: [],
+      fallbackOnly: false,
+      unpricedLast: null,
+      batchLast: 'a:batch',
+      noAnswer: false,
+      guess: null,
+    });
   });
 
   it('суффикс без флага каталога и флаг без суффикса — не батч (бэкенд их не шлёт батчем)', () => {
@@ -218,6 +228,9 @@ describe('batchModelIds — модели Batch API у этапа (решения
       ids: [],
       unpriced: ['c:batch'],
       fallbackOnly: false,
+      unpricedLast: 'c:batch',
+      batchLast: null,
+      noAnswer: false,
       guess: null,
     });
   });
@@ -226,6 +239,93 @@ describe('batchModelIds — модели Batch API у этапа (решения
     expect(batchModelIds({ model: 'a', fallbacks: ['a:batch'] }, models, true).fallbackOnly).toBe(
       true
     );
+  });
+
+  it('первой отвечает модель, которую сервер не пропускает: от неё и считается «только запасные»', () => {
+    // Основная без цены пропускается, запасная batch отвечает на каждый вызов.
+    expect(
+      batchModelIds({ model: 'c:batch', fallbacks: ['a:batch'] }, models, true).fallbackOnly
+    ).toBe(false);
+    // Основная без цены пропускается, первой отвечает обычная 'a', batch — только после её отказа.
+    expect(
+      batchModelIds({ model: 'c:batch', fallbacks: ['a', 'b:batch'] }, models, true).fallbackOnly
+    ).toBe(true);
+    // Batch API без явного :batch сервер пропускает так же.
+    expect(
+      batchModelIds({ model: 'noname', fallbacks: ['a:batch'] }, models, true).fallbackOnly
+    ).toBe(false);
+    // :batch без флага каталога (batch_unknown) — тоже.
+    expect(
+      batchModelIds({ model: 'x:batch', fallbacks: ['a:batch'] }, models, true).fallbackOnly
+    ).toBe(false);
+  });
+
+  it('последняя модель цепочки: без цены или batch — названа; одна модель без цены — этап не ответит', () => {
+    expect(batchModelIds({ model: 'c:batch', fallbacks: ['a'] }, models, true)).toMatchObject({
+      unpricedLast: null,
+      batchLast: null,
+    });
+    expect(batchModelIds({ model: 'c:batch', fallbacks: [] }, models, true)).toMatchObject({
+      unpricedLast: null,
+      fallbackOnly: false,
+      noAnswer: true,
+    });
+    expect(batchModelIds({ model: 'a', fallbacks: ['a:batch'] }, models, true).batchLast).toBe(
+      'a:batch'
+    );
+  });
+
+  it('последняя считается без моделей, которые сервер пропускает всегда', () => {
+    // За b:batch только модель без цены: вызов вне задачи кончится отказом на b:batch.
+    expect(
+      batchModelIds({ model: 'a', fallbacks: ['b:batch', 'c:batch'] }, models, true)
+    ).toMatchObject({ batchLast: 'b:batch', unpricedLast: 'c:batch', noAnswer: false });
+    // За c:batch только Batch API без :batch: после c:batch отвечать некому.
+    expect(
+      batchModelIds({ model: 'a', fallbacks: ['c:batch', 'noname'] }, models, true)
+    ).toMatchObject({ unpricedLast: 'c:batch', batchLast: null, noAnswer: false });
+    // Все модели пропускаются всегда — этап не ответит ни разу.
+    expect(batchModelIds({ model: 'c:batch', fallbacks: [] }, models, true)).toMatchObject({
+      noAnswer: true,
+      unpricedLast: null,
+    });
+    // Без моделей без цены: Batch API без :batch и :batch без флага — тоже.
+    expect(batchModelIds({ model: 'noname', fallbacks: ['x:batch'] }, models, true)).toMatchObject({
+      noAnswer: true,
+      unpriced: [],
+      ids: [],
+    });
+    expect(
+      batchModelIds({ model: 'c:batch', fallbacks: ['noname', 'x:batch'] }, models, true).noAnswer
+    ).toBe(true);
+  });
+
+  it('текст о модели без цены: последняя названа и «отвечать некому», иначе — следующая запасная', () => {
+    const last = unpricedAlertDescription({ unpricedLast: 'c:batch' });
+    expect(last).toContain('A call that reaches c:batch fails: no model from it on can answer');
+    expect(last).not.toContain('the next model that can answer takes the call');
+    const middle = unpricedAlertDescription({ unpricedLast: null });
+    expect(middle).toContain('the next model that can answer takes the call');
+    expect(middle).not.toContain('fails');
+  });
+
+  it('текст батча: ветка «только запасные» против «каждый вызов задачи ждёт»', () => {
+    const only = batchAlertDescription({ fallbackOnly: true, batchLast: null });
+    expect(only).toContain('When the first model of the chain that can answer fails');
+    expect(only).not.toContain('every call');
+    const every = batchAlertDescription({ fallbackOnly: false, batchLast: null });
+    expect(every).toContain('every call of a background task waits');
+    expect(every).not.toContain('When the first model of the chain that can answer fails');
+  });
+
+  it('текст батча называет пропуски вне задачи и после обрыва; batch последняя — вызов кончится отказом', () => {
+    const next = batchAlertDescription({ fallbackOnly: false, batchLast: null });
+    expect(next).toContain('outside a background task');
+    expect(next).toContain('was cut off');
+    expect(next).toContain('goes to the next one');
+    const last = batchAlertDescription({ fallbackOnly: false, batchLast: 'a:batch' });
+    expect(last).toContain('no model after a:batch can answer, so such a call fails there');
+    expect(last).not.toContain('goes to the next one');
   });
 
   it('модели нет в загруженном каталоге — не батч', () => {
@@ -238,6 +338,9 @@ describe('batchModelIds — модели Batch API у этапа (решения
       ids: ['x:batch'],
       unpriced: [],
       fallbackOnly: false,
+      unpricedLast: null,
+      batchLast: null,
+      noAnswer: false,
       guess: 'no_flag',
     });
   });
@@ -255,6 +358,9 @@ describe('batchModelIds — модели Batch API у этапа (решения
       ids: ['x:batch'],
       unpriced: [],
       fallbackOnly: false,
+      unpricedLast: null,
+      batchLast: null,
+      noAnswer: false,
       guess: 'no_catalog',
     });
     expect(batchModelIds({ model: 'x:batch', fallbacks: [] }, [], true).guess).toBe('no_catalog');

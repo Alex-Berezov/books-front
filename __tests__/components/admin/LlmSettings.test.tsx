@@ -180,7 +180,13 @@ describe('LlmSettings (F05-1s)', () => {
       renderScreen();
       const card = await stageCard();
       expect(await within(card).findByText('Batch mode: vendor/model-b:batch')).toBeInTheDocument();
-      expect(within(card).getByText(/every call waits/)).toBeInTheDocument();
+      expect(within(card).getByText(/every call of a background task waits/)).toBeInTheDocument();
+      // Последняя отвечающая модель - batch: форма передаёт её в текст.
+      expect(
+        within(card).getByText(
+          /no model after vendor\/model-b:batch can answer, so such a call fails/
+        )
+      ).toBeInTheDocument();
     });
 
     it('модель Batch API без фиксированной цены — отдельная пометка: батчем не пойдёт', async () => {
@@ -200,7 +206,33 @@ describe('LlmSettings (F05-1s)', () => {
       expect(
         await within(card).findByText('Not used in batch mode (no fixed price): vendor/x:batch')
       ).toBeInTheDocument();
+      expect(
+        within(card).getByText(/A call that reaches vendor\/x:batch fails/)
+      ).toBeInTheDocument();
       expect(within(card).queryByText(/^Batch mode/)).not.toBeInTheDocument();
+      expect(within(card).queryByText('This stage cannot answer')).not.toBeInTheDocument();
+    });
+
+    it('каждую модель этапа сервер пропускает — отдельная пометка: этап не ответит', async () => {
+      const unpricedBatch: LlmModel = {
+        ...BATCH,
+        id: 'vendor/x:batch',
+        name: 'X (batch)',
+        inputPerMTokUsd: null,
+        outputPerMTokUsd: null,
+      };
+      serve({
+        stages: [
+          { ...STAGE, model: 'vendor/x:batch', fallbacks: [], maxPricePerMTok: '5.00000000' },
+        ],
+        models: [...MODELS, unpricedBatch],
+      });
+      renderScreen();
+      const card = await stageCard();
+      expect(await within(card).findByText('This stage cannot answer')).toBeInTheDocument();
+      expect(within(card).getByText(/the stage fails every call/)).toBeInTheDocument();
+      // Плашка «без цены» с «ответит следующая» здесь противоречила бы: её нет.
+      expect(within(card).queryByText(/next model that can answer/)).not.toBeInTheDocument();
     });
 
     it('запасная Batch API — предупреждение о сроке до суток и хранении 30 дней', async () => {
@@ -211,7 +243,9 @@ describe('LlmSettings (F05-1s)', () => {
       renderScreen();
       const card = await stageCard();
       expect(await within(card).findByText('Batch mode: vendor/model-b:batch')).toBeInTheDocument();
-      expect(within(card).getByText(/When the main model fails/)).toBeInTheDocument();
+      expect(
+        within(card).getByText(/When the first model of the chain that can answer fails/)
+      ).toBeInTheDocument();
       expect(within(card).getByText(/up to 24 hours/)).toBeInTheDocument();
       expect(within(card).getByText(/30 days/)).toBeInTheDocument();
     });
