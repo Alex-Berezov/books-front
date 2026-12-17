@@ -26,6 +26,47 @@ const code = (file: string): string =>
     .filter((line) => !/^\s*#/.test(line))
     .join('\n');
 
+// `T223`: `runs-on` во всех формах записи. Однострочная `runs-on: x` - только часть: блочная
+// (`runs-on:` и список или `group`/`labels` ниже), потоковая (`[a, b]`) и `${{ matrix.os }}`
+// старой регуляркой не читались, и образ мог уйти с закреплённого незаметно.
+// ⚠️ Копия в `books/src/devops/deploy-trigger.spec.ts` (общих файлов между репозиториями
+// нет, п.4 `CLAUDE.md`): меняешь разбор - меняй обе.
+const runsOnValues = (text: string): string[] => {
+  const lines = text.split(/\r?\n/);
+  const out: string[] = [];
+  const clean = (v: string): string =>
+    v
+      .replace(/(^|\s)#.*$/, '')
+      .trim()
+      .replace(/^-\s*/, '')
+      .replace(/^(?:labels|group):\s*/, '')
+      .replace(/^(['"])(.*)\1$/, '$2');
+  lines.forEach((line, i) => {
+    const m = /^(\s*)['"]?runs-on['"]?\s*:\s*(.*)$/.exec(line);
+    if (!m) return;
+    const rest = clean(m[2]);
+    if (rest) {
+      out.push(rest);
+      return;
+    }
+    const indent = m[1].length;
+    const before = out.length;
+    for (let j = i + 1; j < lines.length; j++) {
+      if (!lines[j].trim()) continue;
+      const at = lines[j].length - lines[j].trimStart().length;
+      // YAML допускает элемент списка `- x` на отступе самого ключа.
+      if (at < indent || (at === indent && !/^\s*- /.test(lines[j]))) break;
+      const v = clean(lines[j]);
+      if (v) out.push(v);
+    }
+    if (out.length === before) out.push('<empty block>');
+  });
+  return out;
+};
+/** Значения `runs-on`, отличные от закреплённого образа; пусто - всё на образе. */
+const foreignImages = (text: string, image: string): string[] =>
+  runsOnValues(text).filter((v) => v !== image);
+
 describe('конвейер фронта: усиление (LEGACY-458)', () => {
   it('воркфлоу найдены', () => {
     expect(FILES).toEqual(expect.arrayContaining(['ci.yml', 'deploy.yml', 'seo-audit.yml']));
@@ -99,11 +140,48 @@ describe('конвейер фронта: усиление (LEGACY-458)', () => {
   // LEGACY-476 (решение арбитра T137): `ubuntu-latest` сменил образ на 26.04, где Playwright
   // не ставит chromium, и уронил CI. Все job всех workflow фронта - на одном явном образе.
   it('все job идут на одном явном образе ubuntu-24.04', () => {
-    const images = FILES.flatMap((file) =>
-      [...code(file).matchAll(/^\s+runs-on:\s*(\S+)\s*(?:#.*)?$/gm)].map((m) => `${file}: ${m[1]}`)
+    expect(FILES.flatMap((file) => runsOnValues(code(file))).length).toBeGreaterThan(0);
+    expect(
+      FILES.flatMap((file) => foreignImages(code(file), 'ubuntu-24.04').map((v) => `${file}: ${v}`))
+    ).toEqual([]);
+  });
+
+  // T223: блочная, потоковая и matrix-формы runs-on старая регулярка не читала.
+  it.each([
+    ['блочный список', 'runs-on:\n      - ubuntu-latest\n', ['ubuntu-latest']],
+    [
+      'group и labels',
+      'runs-on:\n      group: big\n      labels: ubuntu-latest\n',
+      ['big', 'ubuntu-latest'],
+    ],
+    ['потоковый список', 'runs-on: [ubuntu-24.04, self-hosted]\n', ['[ubuntu-24.04, self-hosted]']],
+    ['matrix', 'runs-on: ${{ matrix.os }}\n', ['${{ matrix.os }}']],
+    ['ключ в кавычках', '"runs-on": ubuntu-latest\n', ['ubuntu-latest']],
+    ['пробел перед двоеточием', 'runs-on : ubuntu-latest\n', ['ubuntu-latest']],
+    ['пустой блок', 'runs-on:\n  b:\n', ['<empty block>']],
+  ])('сторож видит чужой образ: %s', (_name, tail, foreign) => {
+    expect(foreignImages(`jobs:\n  a:\n    ${tail}`, 'ubuntu-24.04')).toEqual(foreign);
+  });
+
+  it.each([
+    ['строка с комментарием', 'runs-on: ubuntu-24.04 # образ\n'],
+    ['в кавычках', "runs-on: 'ubuntu-24.04'\n"],
+    ['блочный список', 'runs-on:\n      - ubuntu-24.04\n'],
+    ['список на отступе ключа', 'runs-on:\n    - ubuntu-24.04\n'],
+  ])('закреплённый образ проходит: %s', (_name, tail) => {
+    expect(runsOnValues(`jobs:\n  a:\n    ${tail}`)).toEqual(['ubuntu-24.04']);
+  });
+
+  // T223 (LEGACY-458): actions закреплены по SHA, без обновлятеля закреплённые версии стареют.
+  it('.github/dependabot.yml ведёт экосистему github-actions', () => {
+    const text = readFileSync(resolve(WORKFLOWS_DIR, '..', 'dependabot.yml'), 'utf8').replace(
+      /\r\n/g,
+      '\n'
     );
-    expect(images.length).toBeGreaterThan(0);
-    expect(images.filter((line) => !line.endsWith(': ubuntu-24.04'))).toEqual([]);
+    expect(text).toMatch(/^version: 2$/m);
+    expect(text).toMatch(/^\s+- package-ecosystem: github-actions$/m);
+    expect(text).toMatch(/^\s+directory: \/$/m);
+    expect(text).toMatch(/^\s+interval: (daily|weekly)$/m);
   });
 
   // LEGACY-474 (решение арбитра T137): `docker compose pull` на сервере минутами молчит, а сеть
