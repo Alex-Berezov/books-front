@@ -28,8 +28,11 @@ export interface BookFormProps {
   initialAuthor?: string;
   /** List of languages that already exist for this book */
   existingLanguages?: SupportedLang[];
-  /** Callback on successful form submission */
-  onSubmit: (data: BookFormData) => void | Promise<void>;
+  /**
+   * Callback on form submission. `false` - the save did not go through (the form keeps what the
+   * editor typed over the re-read version, `useSaveSnapshots`).
+   */
+  onSubmit: (data: BookFormData) => void | boolean | Promise<void | boolean>;
   /** Loading flag (e.g., when submitting to server) */
   isSubmitting?: boolean;
   /** Form ID for external submission */
@@ -44,4 +47,11 @@ export interface BookFormProps {
    * mount of the form does not put the stale proposal in again.
    */
   onPrefillCleared?: () => void;
+  /**
+   * Запись версии или её перечитывание ещё идут: перечитанная версия не затирает набранное
+   * (`useBookForm`, `holdReads`).
+   */
+  holdReads?: boolean;
+  /** Идёт импорт JSON: снимок записи не нужен. */
+  importing?: boolean;
 }

@@ -429,7 +429,7 @@ describe('«Use in form» of the meta proposal (F09-6)', () => {
     const { result } = renderLogic();
     act(() => result.current.applySeoMetaProposal(proposal));
     const values = formData();
-    let saving: Promise<void> = Promise.resolve();
+    let saving: Promise<boolean> = Promise.resolve(true);
     act(() => {
       saving = result.current.handleSubmit({ ...values, seoMetaTitle: 'Hand title' });
     });

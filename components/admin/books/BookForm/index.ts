@@ -8,6 +8,6 @@ export {
 } from './buildVersionRequest';
 export { buildBookVersionSchema, requiredContentFieldsFor } from './bookVersionSchema';
 export type { RequiredContentFields } from './bookVersionSchema';
-export { versionSlugOf } from './useBookForm';
+export { versionSlugOf } from './versionFormValues';
 export { seoProposalPrefill } from './seoPrefill';
 export type { BookFormPrefill } from './seoPrefill';

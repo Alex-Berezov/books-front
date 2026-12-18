@@ -36,6 +36,8 @@ export const BookForm: FC<BookFormProps> = (props) => {
     id,
     prefill,
     onPrefillCleared,
+    holdReads,
+    importing,
   } = props;
 
   // 🔴 Язык по умолчанию - первый свободный, а не язык админки.
@@ -55,6 +57,8 @@ export const BookForm: FC<BookFormProps> = (props) => {
     formState: { errors },
     handleSubmit,
     keptSlug,
+    markSaveStart,
+    markSaveEnd,
     register,
     setValue,
     watch,
@@ -65,6 +69,8 @@ export const BookForm: FC<BookFormProps> = (props) => {
     initialAuthor,
     prefill,
     onPrefillCleared,
+    holdReads,
+    importing,
   });
 
   const [issues, setIssues] = useState<FormFieldIssue[]>([]);
@@ -84,7 +90,13 @@ export const BookForm: FC<BookFormProps> = (props) => {
 
   const handleValid = async (data: BookFormData) => {
     setIssues([]);
-    await onSubmit(data);
+    markSaveStart();
+    let saved = false;
+    try {
+      saved = (await onSubmit(data)) !== false;
+    } finally {
+      markSaveEnd(saved);
+    }
   };
 
   /**

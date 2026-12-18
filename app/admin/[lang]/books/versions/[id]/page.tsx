@@ -57,6 +57,7 @@ const EditBookVersionPage: FC = () => {
     clearFormPrefill,
     applySeoMetaProposal,
     isSubmitting,
+    holdFormReads,
     publishBlockedReason,
     handleSubmit,
     handlePublishSuccess,
@@ -135,6 +136,8 @@ const EditBookVersionPage: FC = () => {
                 id={FORM_ID}
                 initialData={version}
                 isSubmitting={isSubmitting}
+                holdReads={holdFormReads}
+                importing={isImporting}
                 lang={lang}
                 onSubmit={handleSubmit}
                 prefill={formPrefill}

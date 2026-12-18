@@ -58,7 +58,7 @@ export const useBookVersionLogic = (versionId: string) => {
   const clearFormPrefill = useCallback(() => setFormPrefill(null), []);
 
   // Load version data
-  const { data: version, error, isLoading, refetch } = useBookVersion(versionId);
+  const { data: version, error, isLoading, isFetching, refetch } = useBookVersion(versionId);
 
   // For audio versions, fetch chapters to validate publish-readiness.
   const isAudioVersion = version?.type === 'audio';
@@ -230,7 +230,7 @@ export const useBookVersionLogic = (versionId: string) => {
   /**
    * Form submission handler
    */
-  const handleSubmit = async (formData: BookFormData) => {
+  const handleSubmit = async (formData: BookFormData): Promise<boolean> => {
     // Предложение, которое было в форме при отправке: «Use in form» нового хода, нажатая, пока
     // запись идёт, своё предложение не теряет (ревью круг 7).
     const submitted = formPrefill;
@@ -286,12 +286,17 @@ export const useBookVersionLogic = (versionId: string) => {
           { variant: 'warning' }
         );
       }
+      return true;
     } catch (error) {
       console.error('❌ Error during submit:', error);
+      // Форма оставляет набранное поверх перечитанной версии (`useSaveSnapshots`).
+      return false;
     }
   };
 
   const isSubmitting = updateMutation.isPending || seoMutation.isPending || isImporting;
+  // Пока идёт запись или перечитывание, перечитанная версия не ложится в форму (`T236`).
+  const holdFormReads = isSubmitting || isFetching;
 
   return {
     version,
@@ -303,6 +308,7 @@ export const useBookVersionLogic = (versionId: string) => {
     clearFormPrefill,
     applySeoMetaProposal,
     isSubmitting,
+    holdFormReads,
     publishBlockedReason,
     handleSubmit,
     handlePublishSuccess,
