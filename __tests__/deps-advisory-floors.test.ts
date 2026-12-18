@@ -7,8 +7,8 @@ import { describe, expect, it } from 'vitest';
  * Нижние границы версий, снявшие советы аудита (T229). `yarn audit:deps` падает только на high/critical,
  * поэтому возврат moderate-уязвимой версии в `yarn.lock` (откат lock, ручной downgrade, новый потребитель
  * со старым диапазоном) прошёл бы зелёным. Тест читает каждую разрешённую версию пакета в lock и сверяет
- * с границей своей major-линии. Версия major ниже наибольшей объявленной линии без своей границы - тоже
- * красная: старая линия под тем же советом не проходит молча. Линии выше объявленных не судятся.
+ * с границей своей major-линии. Версия линии без объявленной границы - тоже красная, своим сообщением:
+ * старая линия под тем же советом не проходит молча, а новой (next 16) границу объявляют после yarn audit.
  */
 
 const ROOT = resolve(__dirname, '..');
@@ -74,15 +74,16 @@ const below = (version: string, min: string): boolean => {
   return a.pre;
 };
 
-/** Версии ниже границы своей линии и версии старых линий без объявленной границы. */
-const staleVersions = (versions: string[], floors: Record<number, string>): string[] => {
-  const top = Math.max(...Object.keys(floors).map(Number));
-  return versions.filter((v) => {
-    const major = parse(v).core[0];
-    const min = floors[major];
-    return min ? below(v, min) : major < top;
+/** Версии объявленных линий ниже границы своей линии - под советом. */
+const staleVersions = (versions: string[], floors: Record<number, string>): string[] =>
+  versions.filter((v) => {
+    const min = floors[parse(v).core[0]];
+    return min !== undefined && below(v, min);
   });
-};
+
+/** Версии линий без объявленной границы (ниже, между, выше объявленных) - решение арбитра T229 №4. */
+const undeclaredVersions = (versions: string[], floors: Record<number, string>): string[] =>
+  versions.filter((v) => floors[parse(v).core[0]] === undefined);
 
 /** Объявленные линии, которых в lock нет: граница устарела и должна уйти вместе с линией. */
 const missingLines = (versions: string[], floors: Record<number, string>): number[] => {
@@ -101,8 +102,19 @@ describe('yarn.lock держит границы версий, снявшие с�
       versions.length,
       `${name} не найден в yarn.lock: проверь сначала разбор формата lock, потом границу`
     ).toBeGreaterThan(0);
-    expect(missingLines(versions, floors), `${name}: линии пропали из yarn.lock`).toEqual([]);
     expect(staleVersions(versions, floors), `${name}: ${advisories.join(', ')}`).toEqual([]);
+    expect(
+      undeclaredVersions(versions, floors),
+      `${name}: линия без границы - объяви её в FLOORS после проверки yarn audit`
+    ).toEqual([]);
+  });
+
+  // Отдельно от границ: пропавшая линия (потребитель обновился) не прячет за собой старую версию.
+  it.each(FLOORS)('$name: объявленные линии есть в yarn.lock', ({ name, floors }) => {
+    expect(
+      missingLines(lockedVersions(lock, name), floors),
+      `${name}: снять границу пропавшей линии`
+    ).toEqual([]);
   });
 
   it('разбор заголовков lock: похожие имена, несколько диапазонов, псевдоним, git-диапазон', () => {
@@ -142,7 +154,7 @@ describe('yarn.lock держит границы версий, снявшие с�
     expect(() => below('5.0.0-beta.32', '5.0.0-beta.33')).toThrow('предрелиз');
   });
 
-  it('связка lock -> линии -> границы: красная на старой версии и старой линии, зелёная на чистом', () => {
+  it('связка lock -> линии -> границы: красная на старой версии и линии без границы, зелёная на чистом', () => {
     const lockOf = (rows: Array<[string, string]>): string =>
       rows.map(([head, version]) => `${head}:\n  version "${version}"\n`).join('\n');
 
@@ -154,10 +166,16 @@ describe('yarn.lock держит границы версий, снявшие с�
       ['semver@^8.0.0', '8.0.0'],
     ]);
     const sanitizeDirty = lockedVersions(dirty, 'sanitize-html');
-    expect(staleVersions(sanitizeDirty, { 2: '2.18.0' })).toEqual(['1.27.5']);
+    expect(staleVersions(sanitizeDirty, { 2: '2.18.0' })).toEqual([]);
+    expect(undeclaredVersions(sanitizeDirty, { 2: '2.18.0' })).toEqual(['1.27.5']);
     const semverDirty = lockedVersions(dirty, 'semver');
     expect(staleVersions(semverDirty, { 6: '6.3.2', 7: '7.8.6' })).toEqual(['6.3.1']);
-    expect(staleVersions(['5.7.2', '7.8.6'], { 6: '6.3.2', 7: '7.8.6' })).toEqual(['5.7.2']);
+    // Без границы: выше наибольшей (8.0.0), ниже наименьшей (5.7.2), между объявленными (7.1.0).
+    expect(undeclaredVersions(semverDirty, { 6: '6.3.2', 7: '7.8.6' })).toEqual(['8.0.0']);
+    expect(undeclaredVersions(['5.7.2', '7.8.6'], { 6: '6.3.2', 7: '7.8.6' })).toEqual(['5.7.2']);
+    expect(undeclaredVersions(['6.3.2', '7.1.0', '8.0.1'], { 6: '6.3.2', 8: '8.0.1' })).toEqual([
+      '7.1.0',
+    ]);
 
     const clean = lockOf([
       ['semver@^6.3.1', '6.3.2'],
@@ -165,6 +183,7 @@ describe('yarn.lock держит границы версий, снявшие с�
     ]);
     const semverClean = lockedVersions(clean, 'semver');
     expect(staleVersions(semverClean, { 6: '6.3.2', 7: '7.8.6' })).toEqual([]);
+    expect(undeclaredVersions(semverClean, { 6: '6.3.2', 7: '7.8.6' })).toEqual([]);
     expect(missingLines(semverClean, { 6: '6.3.2', 7: '7.8.6' })).toEqual([]);
     expect(missingLines(['7.8.6'], { 6: '6.3.2', 7: '7.8.6' })).toEqual([6]);
   });

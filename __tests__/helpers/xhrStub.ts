@@ -101,16 +101,24 @@ export const createXhrStub = (options: XhrStubOptions = {}): XhrStubInstance => 
  */
 export const installXhrStub = (options: XhrStubOptions = {}) => {
   const instances: XhrStubInstance[] = [];
-  const original = globalThis.XMLHttpRequest;
-  (globalThis as unknown as { XMLHttpRequest: unknown }).XMLHttpRequest = function () {
-    const instance = createXhrStub(options);
-    instances.push(instance);
-    return instance;
-  } as unknown as typeof XMLHttpRequest;
+  // Через дескриптор, а не присваиванием: msw (`@mswjs/interceptors` 0.41+) ставит свой XMLHttpRequest
+  // свойством `configurable` без `writable`, и присваивание бросает TypeError (T229).
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'XMLHttpRequest');
+  Object.defineProperty(globalThis, 'XMLHttpRequest', {
+    value: function () {
+      const instance = createXhrStub(options);
+      instances.push(instance);
+      return instance;
+    } as unknown as typeof XMLHttpRequest,
+    configurable: true,
+    writable: true,
+    enumerable: original?.enumerable ?? true,
+  });
   return {
     instances,
     restore: () => {
-      globalThis.XMLHttpRequest = original;
+      if (original) Object.defineProperty(globalThis, 'XMLHttpRequest', original);
+      else Reflect.deleteProperty(globalThis, 'XMLHttpRequest');
     },
   };
 };
