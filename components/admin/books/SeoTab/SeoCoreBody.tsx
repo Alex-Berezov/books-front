@@ -2,6 +2,7 @@
 
 import type { FC } from 'react';
 import { Button } from '@/components/admin/common/Button';
+import { NativeSelect } from '@/components/admin/common/NativeFields';
 import type { SeoTargetFilter, SeoTierFilter } from './seoCore.utils';
 import type { useSeoTab } from './useSeoTab';
 import type { SeoCore } from '@/types/api-schema';
@@ -42,8 +43,7 @@ export const SeoCoreBody: FC<SeoCoreBodyProps> = ({ tab, data, isAdmin, versionI
     <div className={styles.filters}>
       <label className={styles.field}>
         <span className={styles.label}>Section</span>
-        <select
-          className={styles.input}
+        <NativeSelect
           value={tab.filters.target}
           onChange={(e) =>
             tab.setFilters({ ...tab.filters, target: e.target.value as SeoTargetFilter })
@@ -55,12 +55,11 @@ export const SeoCoreBody: FC<SeoCoreBodyProps> = ({ tab, data, isAdmin, versionI
               {SEO_TARGET_LABELS[t]}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </label>
       <label className={styles.field}>
         <span className={styles.label}>Frequency group</span>
-        <select
-          className={styles.input}
+        <NativeSelect
           value={tab.filters.tier}
           onChange={(e) =>
             tab.setFilters({ ...tab.filters, tier: e.target.value as SeoTierFilter })
@@ -73,7 +72,7 @@ export const SeoCoreBody: FC<SeoCoreBodyProps> = ({ tab, data, isAdmin, versionI
             </option>
           ))}
           <option value="none">no group</option>
-        </select>
+        </NativeSelect>
       </label>
       <label className={styles.check}>
         <input

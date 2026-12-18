@@ -8,61 +8,6 @@
   padding: $spacing-xl;
 }
 
-.header {
-  margin-bottom: $spacing-xl;
-}
-
-.topRow {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: $spacing-md $spacing-lg;
-}
-
-// Title takes what the buttons leave; below ~300px it gives the buttons
-// their own line instead of being squeezed into a column of words.
-.titleGroup {
-  display: flex;
-  align-items: flex-start;
-  gap: $spacing-md;
-  flex: 1 1 300px;
-  min-width: 0;
-}
-
-// On a laptop the six buttons do not fit next to the title: they wrap as whole
-// buttons onto the next line, never breaking a label into two.
-.actionsGroup {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  align-items: center;
-  gap: $spacing-sm;
-  max-width: 100%;
-  margin-left: auto; // Alone on a wrapped line it still sits on the right
-
-  > * {
-    white-space: nowrap;
-  }
-}
-
-.backArrow {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  margin-top: 6px; // Align with title
-  background: transparent;
-  border: none;
-  color: $color-text-secondary;
-  cursor: pointer;
-  transition: color $transition-fast;
-
-  &:hover {
-    color: $color-text-primary;
-  }
-}
-
 .secondaryButton {
   display: flex;
   align-items: center;
@@ -109,20 +54,6 @@
   }
 }
 
-.pageTitle {
-  font-size: $font-size-xxl;
-  font-weight: $font-weight-bold;
-  color: $color-text-primary;
-  margin-bottom: $spacing-xs;
-  line-height: 1.2;
-}
-
-.versionMeta {
-  color: $color-text-secondary;
-  font-size: $font-size-sm;
-  overflow-wrap: anywhere;
-}
-
 .slugMeta {
   color: $color-text-secondary;
   font-size: $font-size-sm;
@@ -152,18 +83,6 @@
 
 .mainContent {
   min-width: 0; // Prevents overflow
-}
-
-.sidebar {
-  min-width: 0;
-
-  @media (max-width: $breakpoint-md) {
-    order: -1; // Show on top on mobile
-  }
-}
-
-.sidebarSpacer {
-  height: $spacing-lg;
 }
 
 // Loading and Error states
@@ -197,8 +116,4 @@
   &:hover {
     background: $color-primary-hover;
   }
-}
-
-.versionSwitcherRow {
-  margin-top: $spacing-md;
 }

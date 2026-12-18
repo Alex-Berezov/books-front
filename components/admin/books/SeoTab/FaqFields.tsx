@@ -1,6 +1,8 @@
 'use client';
 
 import type { FC } from 'react';
+import { TextArea } from '@/components/admin/common/NativeFields';
+import { Input } from '@/components/common/Input';
 import { FAQ_ANSWER_MAX_LENGTH, FAQ_QUESTION_MAX_LENGTH } from '@/lib/constants/faq';
 import type { FaqDraft, FaqKeyword } from './SeoTab.types';
 import { FAQ_SECTION_TITLE } from './faq.utils';
@@ -61,9 +63,9 @@ export const FaqFields: FC<FaqFieldsProps> = ({
     <>
       <label className={styles.field} htmlFor={`${idPrefix}-question`}>
         <span className={styles.label}>Question</span>
-        <input
+        <Input
+          size="sm"
           id={`${idPrefix}-question`}
-          className={styles.input}
           value={value.question}
           maxLength={FAQ_QUESTION_MAX_LENGTH}
           disabled={disabled}
@@ -72,9 +74,8 @@ export const FaqFields: FC<FaqFieldsProps> = ({
       </label>
       <label className={styles.field} htmlFor={`${idPrefix}-answer`}>
         <span className={styles.label}>Answer (plain text, 1–4 sentences)</span>
-        <textarea
+        <TextArea
           id={`${idPrefix}-answer`}
-          className={styles.input}
           rows={3}
           value={value.answer}
           maxLength={FAQ_ANSWER_MAX_LENGTH}

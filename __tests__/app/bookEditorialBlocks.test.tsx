@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { render } from '@testing-library/react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { degradedCounters, resetDegradedCounters } from '@/lib/seo/degraded';
 
 /**
  * `F01-5`, `product.md` §6.1-6.2: страница книги несёт подпись «Описание подготовлено редакцией
@@ -653,6 +654,7 @@ describe('страница книги: перелинковка мира (F08-5)
   });
 
   it('сбой списка мира: страница остаётся, ссылок и блока нет', async () => {
+    resetDegradedCounters();
     mocks.getCachedBookOverview.mockResolvedValue(withWorld());
     mocks.getPublicBookWorld.mockRejectedValue(new Error('down'));
     const { container } = await renderPage();
@@ -661,5 +663,9 @@ describe('страница книги: перелинковка мира (F08-5)
     expect([...container.querySelectorAll('h2')].some((h) => h.textContent === 'Герои книги')).toBe(
       false
     );
+    // Свой счётчик блока ссылок (T228), а не общий `book-world` страниц `/wiki`.
+    const counters = degradedCounters();
+    expect(counters['book-world-links:bundle-unreadable:dropped-block']).toBe(1);
+    expect(Object.keys(counters).filter((k) => k.startsWith('book-world:'))).toEqual([]);
   });
 });

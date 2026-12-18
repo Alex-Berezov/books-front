@@ -78,20 +78,6 @@
   color: $color-text-primary;
 }
 
-.input {
-  padding: $spacing-xs $spacing-sm;
-  border: $border-width-base solid $color-border-base;
-  border-radius: $border-radius-base;
-  font-size: $font-size-sm;
-  font-family: $font-family-base;
-
-  &:focus {
-    outline: none;
-    border-color: $color-primary;
-    box-shadow: $shadow-focus;
-  }
-}
-
 .tableWrap {
   overflow-x: auto;
 }

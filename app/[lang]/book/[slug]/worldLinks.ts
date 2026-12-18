@@ -27,7 +27,7 @@ export function worldEntityHref(lang: string, worldSlug: string, key: string): s
 function noteLinksDropped(version: VersionPreview, message: string, error: unknown): void {
   logError(message, error);
   noteDegraded({
-    surface: 'book-world',
+    surface: 'book-world-links',
     reason: 'bundle-unreadable',
     lang: version.language,
     slug: version.slug ?? undefined,

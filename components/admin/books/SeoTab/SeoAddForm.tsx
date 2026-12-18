@@ -3,6 +3,7 @@
 import type { FC, FormEvent } from 'react';
 import { useState } from 'react';
 import { Button } from '@/components/admin/common/Button';
+import { Input } from '@/components/common/Input';
 import type { SeoPlacementRequest } from '@/types/api-schema';
 import { hasPhraseText, isPickReady, pickRequest, SEO_LIMITS } from './seoCore.utils';
 import styles from './SeoTab.module.scss';
@@ -36,12 +37,12 @@ export const SeoAddForm: FC<{
 
   return (
     <form className={styles.toolbar} onSubmit={(e) => void submit(e)}>
-      <input
-        className={styles.input}
+      <Input
+        size="sm"
         value={phrase}
         onChange={(e) => setPhrase(e.target.value)}
         placeholder="New keyword phrase"
-        aria-label="New keyword phrase"
+        ariaLabel="New keyword phrase"
         maxLength={SEO_LIMITS.phrase}
       />
       <SeoTargetPicker

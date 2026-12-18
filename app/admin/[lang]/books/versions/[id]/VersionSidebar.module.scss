@@ -1,0 +1,17 @@
+@import '@/styles/tokens';
+
+/**
+ * Styles for the sidebar of the book version edit page
+ */
+
+.sidebar {
+  min-width: 0;
+
+  @media (max-width: $breakpoint-md) {
+    order: -1; // Show on top on mobile
+  }
+}
+
+.sidebarSpacer {
+  height: $spacing-lg;
+}

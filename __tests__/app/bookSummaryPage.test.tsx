@@ -817,7 +817,9 @@ describe('страница пересказа: перелинковка мира
     expect(within(screen.getByRole('article')).queryByRole('link', { name: 'Hamlet' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Characters in this book' })).toBeNull();
     // Выпавший блок посчитан в журнале деградаций, а не только в логе ошибок.
-    expect(degradedCounters()['book-world:bundle-unreadable:dropped-block']).toBe(1);
+    expect(degradedCounters()['book-world-links:bundle-unreadable:dropped-block']).toBe(1);
+    // Счётчик страниц `/wiki` не задет: у блока ссылок свой (T228).
+    expect(Object.keys(degradedCounters()).filter((k) => k.startsWith('book-world:'))).toEqual([]);
   });
 
   it.each([404, 451])('список мира %i - тихо: без ссылок, без счёта деградаций', async (code) => {
@@ -825,7 +827,7 @@ describe('страница пересказа: перелинковка мира
     mocks.getPublicBookWorld.mockRejectedValue(new ApiError({ message: 'x', statusCode: code }));
     await renderPage();
     expect(within(screen.getByRole('article')).queryByRole('link', { name: 'Hamlet' })).toBeNull();
-    expect(degradedCounters()['book-world:bundle-unreadable:dropped-block']).toBeUndefined();
+    expect(degradedCounters()['book-world-links:bundle-unreadable:dropped-block']).toBeUndefined();
   });
 
   it('ответ списка мира без entities - не «мира нет», а деградация в журнале', async () => {
@@ -833,7 +835,7 @@ describe('страница пересказа: перелинковка мира
     mocks.getPublicBookWorld.mockResolvedValue({ language: 'en', alternates: [] });
     await renderPage();
     expect(within(screen.getByRole('article')).queryByRole('link', { name: 'Hamlet' })).toBeNull();
-    expect(degradedCounters()['book-world:bundle-unreadable:dropped-block']).toBe(1);
+    expect(degradedCounters()['book-world-links:bundle-unreadable:dropped-block']).toBe(1);
   });
 
   it('список мира запрашивается, не дожидаясь пересказа', async () => {

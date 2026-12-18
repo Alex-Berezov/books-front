@@ -91,7 +91,7 @@ describe('layout rules in the stylesheets', () => {
   });
 
   it('lets the version header buttons wrap', () => {
-    expect(scss('app/admin/[lang]/books/versions/[id]/page.module.scss')).toMatch(
+    expect(scss('app/admin/[lang]/books/versions/[id]/VersionPageHeader.module.scss')).toMatch(
       /\.actionsGroup \{[^}]*flex-wrap: wrap;/
     );
   });

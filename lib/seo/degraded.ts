@@ -23,6 +23,8 @@ export type DegradedSurface =
   | 'book-analysis'
   /** Страницы мира книги `/wiki` и `/wiki/{key}` (F08-3b). */
   | 'book-world'
+  /** Публичный список мира для ссылок и блока «Герои книги» (F08-5): отказ снимает блок, страница открыта. */
+  | 'book-world-links'
   | 'sitemap-index'
   | 'sitemap-file';
 

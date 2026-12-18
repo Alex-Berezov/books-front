@@ -4,6 +4,8 @@ import type { FC } from 'react';
 import { useEffect } from 'react';
 import { useBookWorld } from '@/api/hooks';
 import { Button } from '@/components/admin/common/Button';
+import { NativeSelect } from '@/components/admin/common/NativeFields';
+import { Input } from '@/components/common/Input';
 import type { SeoPick } from './SeoTab.types';
 import type { SeoTarget } from '@/types/api-schema';
 import { SEO_LIMITS, SEO_TARGETS, SEO_TARGET_LABELS } from './seoCore.utils';
@@ -14,12 +16,12 @@ export const SeoReasonInput: FC<{ value: string; onChange: (value: string) => vo
   value,
   onChange,
 }) => (
-  <input
-    className={styles.input}
+  <Input
+    size="sm"
     value={value}
     onChange={(e) => onChange(e.target.value)}
     placeholder="Reason (default: editor)"
-    aria-label="Exclude reason"
+    ariaLabel="Exclude reason"
     maxLength={SEO_LIMITS.excludeReason}
   />
 );
@@ -55,19 +57,14 @@ const EntitySelect: FC<{
     return <span className={styles.hint}>The world of this version has no entities yet.</span>;
   }
   return (
-    <select
-      className={styles.input}
-      value={value}
-      aria-label="Entity"
-      onChange={(e) => onChange(e.target.value)}
-    >
+    <NativeSelect value={value} aria-label="Entity" onChange={(e) => onChange(e.target.value)}>
       <option value="">{world.isLoading ? 'Loading…' : 'Choose entity…'}</option>
       {entities.map((e) => (
         <option key={e.key} value={e.key}>
           {e.name} ({e.key})
         </option>
       ))}
-    </select>
+    </NativeSelect>
   );
 };
 
@@ -83,8 +80,7 @@ export const SeoTargetPicker: FC<{
   unset?: boolean;
 }> = ({ versionId, pick, label, onChange, exclude, unset = false }) => (
   <>
-    <select
-      className={styles.input}
+    <NativeSelect
       value={unset ? '' : pick.target}
       aria-label={label}
       onChange={(e) => {
@@ -102,7 +98,7 @@ export const SeoTargetPicker: FC<{
           {SEO_TARGET_LABELS[t]}
         </option>
       ))}
-    </select>
+    </NativeSelect>
     {!unset && pick.target === 'world_entity' && (
       <EntitySelect
         versionId={versionId}
