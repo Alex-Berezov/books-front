@@ -55,7 +55,6 @@
     margin: $spacing-xl 0 $spacing-sm;
     font-size: $font-size-xl;
     line-height: $line-height-tight;
-    scroll-margin-top: $spacing-xxl;
   }
 
   h3 {
@@ -70,7 +69,6 @@
   padding: $spacing-md;
   border: 1px solid var(--public-border);
   border-radius: $border-radius-lg;
-  scroll-margin-top: $spacing-xxl;
 }
 
 .briefHead {
@@ -129,7 +127,7 @@
 
   @media (min-width: $breakpoint-md) {
     position: sticky;
-    top: $spacing-xl;
+    top: var(--site-header-offset);
     align-self: start;
   }
 }

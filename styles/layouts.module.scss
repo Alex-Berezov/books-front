@@ -6,8 +6,26 @@
 @import './mixins.scss';
 
 .publicLayout {
+  // Липкая шапка сайта (components/public/layout/Header.module.scss): строка логотипа берёт высоту
+  // отсюда, строка меню (от `$breakpoint-sm`) растёт по тексту, её высота здесь - замер, в rem, как
+  // и шрифт меню. `--site-header-offset` - `top` липких блоков под шапкой и отступ якорей.
+  --site-header-top-row: 56px;
+  --site-header-nav-row: 0px;
+  --site-header-offset: calc(
+    var(--site-header-top-row) + var(--site-header-nav-row) + #{$spacing-md}
+  );
+
   min-height: 100vh;
   @include flex-column;
+
+  @media (min-width: $breakpoint-sm) {
+    --site-header-nav-row: 2.1875rem;
+  }
+
+  // На планшете меню fr с аудиокнигами переносится на вторую строку.
+  @include tablet {
+    --site-header-nav-row: 3.375rem;
+  }
 }
 
 .publicHeader {
@@ -26,6 +44,13 @@
 
 .publicMain {
   flex: 1;
+}
+
+// Цель якоря встаёт под шапку, а не за неё: правило одно на все `id` страницы. Отступ стоит
+// на цели, а не `scroll-padding` на `html`: тот двигал бы страницу при наборе в поиске шапки.
+.publicMain,
+.publicMain :where([id]) {
+  scroll-margin-top: var(--site-header-offset);
 }
 
 .publicFooter {

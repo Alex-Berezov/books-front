@@ -156,3 +156,80 @@ test.describe('Trust pages in five languages (F01-7)', () => {
     }
   }
 });
+
+// T248: отступ под липкую шапку задан переменными, а не измеряется: выросшая шапка снова увела бы
+// заголовок под неё. Высота строки меню зависит от шрифта системы, поэтому сверяется не число,
+// а что цель ниже шапки и не дальше двух строк от неё.
+test.describe('Sticky header offset', () => {
+  const gapBelowHeader = async (page: Page, target: string) => {
+    const header = await page.locator('header').first().boundingBox();
+    const box = await page.locator(target).boundingBox();
+    return Math.round((box?.y ?? -1000) - ((header?.y ?? 0) + (header?.height ?? 0)));
+  };
+  const expectBelowHeader = async (page: Page, target: string) => {
+    await expect(page.locator(target)).toBeInViewport();
+    await expect.poll(() => gapBelowHeader(page, target)).toBeGreaterThanOrEqual(0);
+    expect(await gapBelowHeader(page, target)).toBeLessThanOrEqual(40);
+  };
+
+  for (const width of [375, 768, 1280]) {
+    for (const lang of SUPPORTED_LANGS) {
+      test(`${lang}, ${width}px: a table-of-contents target lands below the header`, async ({
+        page,
+      }) => {
+        // Пункт «Аудиокниги» появляется, когда в каталоге есть книга со звуком: она подставляется,
+        // с ним меню самое длинное.
+        await page.route(/\/books\/cards\?.*limit=48/, (route) =>
+          route.fulfill({
+            json: { items: [{ hasAudio: true }] },
+            headers: {
+              'access-control-allow-origin': route.request().headers().origin ?? '*',
+              'access-control-allow-credentials': 'true',
+            },
+          })
+        );
+        await page.setViewportSize({ width, height: 800 });
+        await page.goto(`/${lang}/privacy`);
+        if (width >= 768)
+          await expect(page.locator(`header nav a[href="/${lang}/audiobooks"]`)).toBeVisible();
+        const links = page.locator('main a[href^="#"]');
+        expect(await links.count()).toBeGreaterThan(1);
+        const link = links.nth(1);
+        const id = (await link.getAttribute('href'))?.slice(1) ?? '';
+        await link.click();
+        await expectBelowHeader(page, `[id="${id}"]`);
+      });
+    }
+  }
+
+  test('typing in the header search and tabbing through the header keep the scroll position', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/en/privacy');
+    const scrollY = () => page.evaluate(() => Math.round(window.scrollY));
+    await page.evaluate(() => window.scrollTo(0, 1500));
+    await expect.poll(scrollY).toBe(1500);
+
+    await page.locator('header input').first().click();
+    await page.keyboard.type('dickens', { delay: 30 });
+    expect(await scrollY()).toBe(1500);
+
+    for (let step = 0; step < 4; step += 1) await page.keyboard.press('Tab');
+    expect(
+      await page.evaluate(() => !!document.activeElement?.closest('header')),
+      'фокус ещё в шапке'
+    ).toBe(true);
+    expect(await scrollY()).toBe(1500);
+  });
+
+  test('the skip link shows the start of the page below the header', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/en/privacy');
+    await page.evaluate(() => window.scrollTo(0, 1500));
+    await page.evaluate(() => {
+      window.location.hash = 'main-content';
+    });
+    await expectBelowHeader(page, '#main-content');
+  });
+});

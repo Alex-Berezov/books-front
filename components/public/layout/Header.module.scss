@@ -24,7 +24,7 @@
 
 .topRow {
   display: flex;
-  height: 56px;
+  height: var(--site-header-top-row);
   align-items: center;
   // Узкий экран: на es/fr кнопка входа («Iniciar Sesión», «Se Connecter») с отступами
   // широкого выходила за 375 px на 28 px и обрезалась (F02-5, приёмка §20 п.4); на 360 px

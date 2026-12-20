@@ -2,6 +2,9 @@
 @import '@/styles/mixins.scss';
 
 .readerPage {
+  // Шапки сайта в читалке нет: отступ якорей под неё сместил бы абзац, к которому ведёт ссылка.
+  --site-header-offset: 0px;
+
   display: flex;
   flex-direction: column;
   height: 100vh;

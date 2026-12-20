@@ -21,7 +21,6 @@
 
 .section {
   margin-top: $spacing-xl;
-  scroll-margin-top: $spacing-xxl;
 }
 
 .sectionTitle {
@@ -138,8 +137,6 @@
 
 // Карточка темы: полоса слева цветом темы (`--theme-color` ставит класс `.themeN`).
 .themeCard {
-  // По якорю `theme-{key}` (F08-13d) заголовок карточки не уходит под шапку - как у `.section`.
-  scroll-margin-top: $spacing-xxl;
   border-left: $spacing-xs solid var(--theme-color, var(--public-border));
 }
 
@@ -263,7 +260,6 @@
 .quotesSection,
 .faqSection {
   margin: $spacing-xl 0 0;
-  scroll-margin-top: $spacing-xxl;
 }
 
 .subTitle {

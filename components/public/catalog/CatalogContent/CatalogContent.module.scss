@@ -34,7 +34,7 @@
 
 .stickySidebar {
   position: sticky;
-  top: 80px;
+  top: var(--site-header-offset);
 }
 
 .sidebarTitle {

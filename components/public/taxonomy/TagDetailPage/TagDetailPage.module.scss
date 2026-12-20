@@ -51,7 +51,7 @@
 
 .stickySidebar {
   position: sticky;
-  top: calc(var(--header-height, 64px) + $spacing-md);
+  top: var(--site-header-offset);
 }
 
 .sidebarTitle {
