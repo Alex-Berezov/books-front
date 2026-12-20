@@ -90,6 +90,111 @@ describe('RelationMap: узлы-ссылки', () => {
     { key: 'c', name: 'Cora', role: 'secondary', relations: null },
   ]);
 
+  it('номера схемы совпадают с номерами списка, стоят на местах раскладки и поверх всех линий', () => {
+    const built = buildRelationMap([
+      { key: 'a', name: 'Anna', role: 'main', relations: [{ to: 'b', label: 'friend' }] },
+      {
+        key: 'b',
+        name: 'Boris',
+        role: 'secondary',
+        relations: [
+          { to: 'c', label: 'foe' },
+          { to: 'a', label: 'admirer' },
+        ],
+      },
+      { key: 'c', name: 'Cora', role: 'secondary', relations: null },
+    ])!;
+    // Имена сдвинуты вбок от узлов: разметка обязана брать место имени, а не узла.
+    const mutual = { ...built, nodes: built.nodes.map((n) => ({ ...n, nameX: n.x + 7 })) };
+    const { container } = render(<RelationMap map={mutual} title="Relations" />);
+    expect(
+      [...container.querySelectorAll('ol > li')].map((li) => [
+        li.getAttribute('value'),
+        li.textContent,
+      ])
+    ).toEqual([
+      ['1', 'Anna → friend → Boris'],
+      ['1', 'Boris → admirer → Anna'],
+      ['2', 'Boris → foe → Cora'],
+    ]);
+    const lastLine = [...container.querySelectorAll('line')].at(-1)!;
+    for (const line of mutual.lines) {
+      const badge = [...container.querySelectorAll('text')].find(
+        (t) => t.textContent === String(line.number)
+      )!;
+      expect([badge.getAttribute('x'), badge.getAttribute('y')]).toEqual([
+        String(line.badgeX),
+        String(line.badgeY),
+      ]);
+      expect(lastLine.compareDocumentPosition(badge)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    }
+    const name = [...container.querySelectorAll('text')].find((t) => t.textContent === 'Cora')!;
+    const cora = mutual.nodes.find((n) => n.key === 'c')!;
+    expect([name.getAttribute('x'), name.getAttribute('y')]).toEqual([
+      String(cora.nameX),
+      String(cora.nameY),
+    ]);
+  });
+
+  it('имя в несколько строк: слова в тексте ссылки не слипаются', () => {
+    const long = buildRelationMap([
+      {
+        key: 'a',
+        name: 'Duchess of Monmouth (Gladys)',
+        role: 'main',
+        relations: [
+          { to: 'b', label: 'friend' },
+          { to: 'c', label: 'foe' },
+        ],
+      },
+      { key: 'b', name: 'Boris', role: 'secondary', relations: null },
+      { key: 'c', name: 'Cora', role: 'secondary', relations: null },
+    ])!;
+    expect(long.nodes[0].nameLines.length).toBeGreaterThan(1);
+    const { container } = render(
+      <RelationMap map={long} title="Relations" nodeHref={(key) => `/wiki/${key}`} />
+    );
+    expect(container.querySelector('svg a[href="/wiki/a"]')?.textContent).toBe(
+      'Duchess of Monmouth (Gladys)'
+    );
+  });
+
+  it('слово с дефисами режется по дефису, без пробела в разрезе', () => {
+    const name = 'Marie-Antoinette-Josephine-Charlotte-Henriette-Louise-Sophie de Bourbon';
+    const map = buildRelationMap([
+      {
+        key: 'a',
+        name,
+        role: 'main',
+        relations: [
+          { to: 'b', label: 'friend' },
+          { to: 'c', label: 'foe' },
+        ],
+      },
+      { key: 'b', name: 'Boris', role: 'secondary', relations: null },
+      { key: 'c', name: 'Cora', role: 'secondary', relations: null },
+    ])!;
+    expect(map.nodes[0].nameLines.length).toBeGreaterThan(1);
+    const { container } = render(
+      <RelationMap map={map} title="Relations" nodeHref={(key) => `/wiki/${key}`} />
+    );
+    expect(container.querySelector('svg a[href="/wiki/a"]')?.textContent).toBe(name);
+    // Разрез идёт по дефису: первая строка кончается дефисом, а не посреди слова.
+    expect(map.nodes[0].nameLines[0]).toMatch(/-$/);
+  });
+
+  it('схема не читается - её нет, список без номеров', () => {
+    const { container } = render(
+      <RelationMap map={{ ...map!, isReadable: false }} title="Relations" />
+    );
+    expect(container.querySelector('svg')).toBeNull();
+    expect(container.querySelector('ol')?.className).toContain('relationListPlain');
+    expect(container.querySelectorAll('li')).toHaveLength(2);
+    const readable = render(<RelationMap map={map!} title="Relations" />).container;
+    expect(readable.querySelector('svg')).not.toBeNull();
+    expect(readable.querySelector('ol')?.className).not.toContain('relationListPlain');
+  });
+
   it('без nodeHref - как у анализа: ни одной ссылки', () => {
     expect(map).not.toBeNull();
     const { container } = render(<RelationMap map={map!} title="Relations" />);

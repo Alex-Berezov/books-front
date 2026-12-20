@@ -1,9 +1,10 @@
 import type { BookAnalysisCharacter } from '@/types/api-schema';
 import { sortCharacters } from './format';
+import { layoutRelationMap, type RelationMapNode } from './relation-map-layout';
 
 /**
- * Раскладка карты отношений героев (F03-3, `product.md` §10, `tech.md` T9): чистая функция,
- * SVG по ней рисует сервер. Без зависимостей и без случайности - тот же вход, те же координаты.
+ * Карта отношений героев (F03-3, `product.md` §10, `tech.md` T9): кто и чем связан. Чистая функция,
+ * SVG по ней рисует сервер. Места на схеме считает `relation-map-layout.ts`.
  */
 
 /** Больше скольких героев на карте нет (§10). */
@@ -12,32 +13,21 @@ export const RELATION_MAP_MAX_NODES = 12;
 /** Меньше скольких линий карты нет вовсе - ни схемы, ни списка (§10). */
 export const RELATION_MAP_MIN_LINES = 2;
 
-/** Поле схемы: `viewBox` SVG, центр и радиусы колец. */
-export const RELATION_MAP_VIEWBOX = { width: 640, height: 480 } as const;
-const CENTER = { x: RELATION_MAP_VIEWBOX.width / 2, y: RELATION_MAP_VIEWBOX.height / 2 };
-const INNER_RADIUS = 100;
-/** Радиус кружка героя на схеме и отступ его имени над кружком. */
-export const RELATION_MAP_NODE_RADIUS = { main: 9, secondary: 6 } as const;
-export const RELATION_MAP_NAME_OFFSET = 14;
-const OUTER_RADIUS = 190;
-
-export interface RelationMapNode {
-  key: string;
-  name: string;
-  role: 'main' | 'secondary';
-  x: number;
-  y: number;
-}
-
-/** Линия - одна на пару героев; подписи встречных связей через « / » (решение арбитра `F03 | F03-3`, В1). */
+/**
+ * Линия - одна на пару героев (решение арбитра `F03 | F03-3`, В1). Текста связи на ней нет: номер
+ * в кружке ведёт к строкам списка под схемой (решение арбитра `T250`) - тексты сливались.
+ */
 export interface RelationMapLine {
   from: RelationMapNode;
   to: RelationMapNode;
-  label: string;
+  number: number;
+  /** Центр кружка с номером. */
+  badgeX: number;
+  badgeY: number;
 }
 
 /**
- * Связь текстом со своим направлением: список на узком экране и подпись схемы. Ключи героев - для
+ * Связь текстом со своим направлением: строка списка под схемой (на узком экране - вместо неё). Ключи героев - для
  * ссылок на их страницы (мир книги): по имени тёзки неразличимы.
  */
 export interface RelationMapEntry {
@@ -46,12 +36,19 @@ export interface RelationMapEntry {
   fromKey: string;
   toKey: string;
   label: string;
+  /** Номер линии этой пары: у встречных связей он один. */
+  number: number;
 }
 
 export interface RelationMap {
   nodes: RelationMapNode[];
   lines: RelationMapLine[];
   entries: RelationMapEntry[];
+  /**
+   * Читается ли схема. `false` - имена или номера не разошлись (у всех героев имена знаков по
+   * шестьдесят): показывается один список без номеров, как на узком экране.
+   */
+  isReadable: boolean;
 }
 
 type MapCharacter = BookAnalysisCharacter & { role: 'main' | 'secondary' };
@@ -95,56 +92,41 @@ export function buildRelationMap(characters: readonly BookAnalysisCharacter[]): 
     }
   }
 
-  // Линия на пару без учёта направления; подписи - в порядке данных, одинаковые - одной.
-  const pairs = new Map<string, { a: MapCharacter; b: MapCharacter; labels: string[] }>();
+  // Линия на пару без учёта направления; номера пар и связи внутри пары - в порядке данных.
+  const pairs = new Map<string, typeof entries>();
   for (const e of entries) {
     const id = JSON.stringify([e.from.key, e.to.key].sort());
-    const pair = pairs.get(id) ?? { a: e.from, b: e.to, labels: [] };
-    if (!pair.labels.includes(e.label)) pair.labels.push(e.label);
-    pairs.set(id, pair);
+    pairs.set(id, [...(pairs.get(id) ?? []), e]);
   }
   if (pairs.size < RELATION_MAP_MIN_LINES) return null;
 
-  const onMap = new Set([...pairs.values()].flatMap((p) => [p.a.key, p.b.key]));
-  const nodes = placeNodes(picked.filter((c) => onMap.has(c.key)));
+  const numbered = [...pairs.values()].map((links, i) => ({ number: i + 1, links }));
+  const onMap = new Set(entries.flatMap((e) => [e.from.key, e.to.key]));
+  const { nodes, badges, hasHits } = layoutRelationMap(
+    picked.filter((c) => onMap.has(c.key)),
+    numbered.map(({ links: [{ from, to }] }) => [from.key, to.key] as const)
+  );
   const nodeByKey = new Map(nodes.map((n) => [n.key, n]));
-  const node = (key: string) => nodeByKey.get(key) as RelationMapNode;
 
   return {
+    isReadable: !hasHits,
     nodes,
-    lines: [...pairs.values()].map((p) => ({
-      from: node(p.a.key),
-      to: node(p.b.key),
-      label: p.labels.join(' / '),
+    lines: numbered.map(({ number, links: [{ from, to }] }, i) => ({
+      from: nodeByKey.get(from.key) as RelationMapNode,
+      to: nodeByKey.get(to.key) as RelationMapNode,
+      number,
+      badgeX: badges[i].x,
+      badgeY: badges[i].y,
     })),
-    entries: entries.map((e) => ({
-      from: e.from.name,
-      to: e.to.name,
-      fromKey: e.from.key,
-      toKey: e.to.key,
-      label: e.label,
-    })),
+    entries: numbered.flatMap(({ number, links }) =>
+      links.map((e) => ({
+        from: e.from.name,
+        to: e.to.name,
+        fromKey: e.from.key,
+        toKey: e.to.key,
+        label: e.label,
+        number,
+      }))
+    ),
   };
-}
-
-/**
- * Главные - на внутреннем кольце (один главный - в центре), второстепенные - на внешнем;
- * первый узел кольца - сверху, дальше по часовой стрелке. Без главных внешнее кольцо одно.
- */
-function placeNodes(characters: readonly MapCharacter[]): RelationMapNode[] {
-  const main = characters.filter((c) => c.role === 'main');
-  const secondary = characters.filter((c) => c.role === 'secondary');
-  const ring = (list: readonly MapCharacter[], radius: number) =>
-    list.map((c, i) => {
-      const r = list.length === 1 && radius === INNER_RADIUS ? 0 : radius;
-      const angle = -Math.PI / 2 + (2 * Math.PI * i) / list.length;
-      return {
-        key: c.key,
-        name: c.name,
-        role: c.role,
-        x: Math.round(CENTER.x + r * Math.cos(angle)),
-        y: Math.round(CENTER.y + r * Math.sin(angle)),
-      };
-    });
-  return [...ring(main, INNER_RADIUS), ...ring(secondary, OUTER_RADIUS)];
 }

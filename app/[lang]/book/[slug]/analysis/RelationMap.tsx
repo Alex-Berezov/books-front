@@ -1,15 +1,19 @@
+import { Fragment } from 'react';
 import {
-  RELATION_MAP_NAME_OFFSET,
+  RELATION_MAP_BADGE_RADIUS,
+  RELATION_MAP_NAME_TEXT,
   RELATION_MAP_NODE_RADIUS,
   RELATION_MAP_VIEWBOX,
-  type RelationMap as RelationMapData,
-} from '@/lib/book-analysis/relation-map';
+} from '@/lib/book-analysis/relation-map-layout';
+import type { RelationMap as RelationMapData } from '@/lib/book-analysis/relation-map';
 import styles from './analysis.module.scss';
 
 /**
  * Карта отношений героев (`product.md` §10, T9): SVG рисует сервер, без клиентского кода.
- * Под схемой - те же связи списком «Герой → связь → Герой»: на узком экране схемы нет,
- * остаётся список; на широком он - подпись схемы. Текст обоих в HTML на любой ширине.
+ * На линиях номера, под схемой - связи списком «Герой → связь → Герой» под теми же номерами
+ * (решение арбитра `T250`). На узком экране и когда схема не читается (`isReadable`),
+ * остаётся список без номеров.
+ * Текст обоих в HTML на любой ширине.
  */
 export function RelationMap({
   map,
@@ -66,60 +70,85 @@ export function RelationMap({
   return (
     <figure className={styles.relationMap}>
       {withHeading ? <h3 className={styles.relationTitle}>{title}</h3> : null}
-      <svg
-        className={styles.relationSvg}
-        viewBox={`0 0 ${RELATION_MAP_VIEWBOX.width} ${RELATION_MAP_VIEWBOX.height}`}
-        role="img"
-        aria-label={title}
-      >
-        {map.lines.map((line) => (
-          <g key={JSON.stringify([line.from.key, line.to.key])}>
+      {map.isReadable ? (
+        <svg
+          className={styles.relationSvg}
+          viewBox={`0 0 ${RELATION_MAP_VIEWBOX.width} ${RELATION_MAP_VIEWBOX.height}`}
+          role="img"
+          aria-label={title}
+        >
+          {map.lines.map((line) => (
             <line
+              key={line.number}
               className={styles.relationLine}
               x1={line.from.x}
               y1={line.from.y}
               x2={line.to.x}
               y2={line.to.y}
             />
-            <text
-              className={styles.relationLabel}
-              x={(line.from.x + line.to.x) / 2}
-              y={(line.from.y + line.to.y) / 2}
-              textAnchor="middle"
-            >
-              {line.label}
-            </text>
-          </g>
-        ))}
-        {map.nodes.map((node) => {
-          const href = nodeHref ? nodeHref(node.key) : null;
-          const body = (
-            <>
+          ))}
+          {/* Номера - после всех линий: иначе следующая линия ложится поверх кружка. */}
+          {map.lines.map((line) => (
+            <g key={line.number}>
               <circle
-                className={node.role === 'main' ? styles.relationNodeMain : styles.relationNode}
-                cx={node.x}
-                cy={node.y}
-                r={RELATION_MAP_NODE_RADIUS[node.role]}
+                className={styles.relationBadge}
+                cx={line.badgeX}
+                cy={line.badgeY}
+                r={RELATION_MAP_BADGE_RADIUS}
               />
               <text
-                className={styles.relationName}
-                x={node.x}
-                y={node.y - RELATION_MAP_NAME_OFFSET}
+                className={styles.relationNumber}
+                x={line.badgeX}
+                y={line.badgeY}
                 textAnchor="middle"
+                dominantBaseline="central"
               >
-                {node.name}
+                {line.number}
               </text>
-            </>
-          );
-          return <g key={node.key}>{href ? <a href={href}>{body}</a> : body}</g>;
-        })}
-      </svg>
-      <figcaption>
-        <ul className={styles.relationList}>
-          {map.entries.map((e, i) => (
-            <li key={i}>{relationLine(e)}</li>
+            </g>
           ))}
-        </ul>
+          {map.nodes.map((node) => {
+            const href = nodeHref ? nodeHref(node.key) : null;
+            const body = (
+              <>
+                <circle
+                  className={node.role === 'main' ? styles.relationNodeMain : styles.relationNode}
+                  cx={node.x}
+                  cy={node.y}
+                  r={RELATION_MAP_NODE_RADIUS[node.role]}
+                />
+                <text
+                  className={styles.relationName}
+                  x={node.nameX}
+                  y={node.nameY}
+                  textAnchor="middle"
+                >
+                  {node.nameLines.map((line, i) => (
+                    <Fragment key={i}>
+                      {/* Без пробела слова соседних строк слиплись бы в тексте и имени ссылки; внутри слова он не нужен. */}
+                      {node.nameSpaceBefore[i] ? (
+                        <tspan className={styles.relationNameSpace}> </tspan>
+                      ) : null}
+                      <tspan x={node.nameX} dy={i === 0 ? 0 : RELATION_MAP_NAME_TEXT.lineHeight}>
+                        {line}
+                      </tspan>
+                    </Fragment>
+                  ))}
+                </text>
+              </>
+            );
+            return <g key={node.key}>{href ? <a href={href}>{body}</a> : body}</g>;
+          })}
+        </svg>
+      ) : null}
+      <figcaption>
+        <ol className={map.isReadable ? styles.relationList : styles.relationListPlain}>
+          {map.entries.map((e, i) => (
+            <li key={i} value={e.number}>
+              {relationLine(e)}
+            </li>
+          ))}
+        </ol>
       </figcaption>
     </figure>
   );

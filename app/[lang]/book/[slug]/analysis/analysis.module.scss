@@ -312,7 +312,8 @@
   font-size: $font-size-sm;
 }
 
-// Карта отношений (§10): на узком экране схемы нет, остаётся список связей.
+// Карта отношений (§10): на узком экране схемы нет, остаётся список связей. Порог схемы и номеров
+// списка один - $breakpoint-sm: уже текст схемы, сжатой вместе с полем, мельче 12px не прочесть.
 .relationMap {
   margin: 0 0 $spacing-lg;
   padding: $spacing-md;
@@ -334,7 +335,7 @@
   height: auto;
   margin: 0 auto;
 
-  @media (max-width: $breakpoint-xs) {
+  @media (max-width: $breakpoint-sm) {
     display: none;
   }
 }
@@ -355,24 +356,53 @@
   fill: var(--public-primary);
 }
 
+// Кегль имени и номера - в единицах схемы, а не в rem: места под них посчитаны в
+// relation-map-layout.ts, и крупный шрифт браузера вытолкнул бы текст с его места.
 .relationName {
   fill: var(--public-foreground);
-  font-size: $font-size-sm;
+  font-size: 14px;
   font-weight: $font-weight-semibold;
+  // Подложка цвета фона: линия под именем его не режет.
+  stroke: var(--public-background);
+  stroke-width: 4;
+  paint-order: stroke;
 }
 
-.relationLabel {
+// Пробел между строками имени - для текста, а не для глаз: ширина сдвинула бы строку с середины.
+.relationNameSpace {
+  font-size: 0;
+}
+
+.relationBadge {
+  fill: var(--public-background);
+  stroke: var(--public-border);
+  stroke-width: 2;
+}
+
+// В кружок RELATION_MAP_BADGE_RADIUS входят две цифры этого кегля.
+.relationNumber {
   fill: var(--public-foreground);
-  font-size: $font-size-xs;
-  opacity: 0.8;
+  font-size: 12px;
 }
 
-.relationList {
+.relationList,
+.relationListPlain {
   margin: $spacing-sm 0 0;
-  padding-left: $spacing-md;
+  padding-left: $spacing-xl;
   font-size: $font-size-sm;
   line-height: $line-height-base;
   overflow-wrap: anywhere;
+
+  // Схемы здесь нет - номера вели бы в никуда.
+  @media (max-width: $breakpoint-sm) {
+    padding-left: $spacing-md;
+    list-style: disc;
+  }
+}
+
+.relationListPlain {
+  padding-left: $spacing-md;
+  list-style: disc;
 }
 
 // Таймлайн (§13): вертикальная лента на любой ширине.

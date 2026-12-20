@@ -296,6 +296,44 @@ test.describe('Book analysis: wide screen (F03-4, §24 п.6, контроль)',
     await expect(page.locator('figure svg[aria-label]')).toBeVisible();
   });
 
+  // T250: места считаются по оценке ширины букв, а читатель видит настоящий шрифт - мерим его.
+  test('names and numbers of the relationship map do not overlap, the list has the same numbers', async ({
+    page,
+  }) => {
+    await page.goto(analysisUrl('en', SLUG.full));
+    const svg = page.locator('figure svg[aria-label]');
+    await expect(svg).toBeVisible();
+    const { overlaps, shapes, numbers } = await svg.evaluate((el) => {
+      const boxes = [...el.querySelectorAll<SVGGraphicsElement>('circle, text[class*="Name"]')].map(
+        (node) => node.getBBox()
+      );
+      const pairs = boxes.flatMap((a, i) =>
+        boxes
+          .slice(i + 1)
+          .filter(
+            (b) =>
+              a.x < b.x + b.width &&
+              b.x < a.x + a.width &&
+              a.y < b.y + b.height &&
+              b.y < a.y + a.height
+          )
+      );
+      return {
+        overlaps: pairs.length,
+        shapes: boxes.length,
+        numbers: [...el.querySelectorAll('text[class*="Number"]')].map((t) => t.textContent),
+      };
+    });
+    expect(numbers.length).toBeGreaterThanOrEqual(2);
+    expect(shapes).toBeGreaterThan(numbers.length);
+    expect(overlaps).toBe(0);
+
+    const items = page.locator('figure:has(svg[aria-label]) ol > li');
+    const listed = await items.evaluateAll((all) => all.map((li) => li.getAttribute('value')));
+    expect([...new Set(listed)]).toEqual(numbers);
+    await expect(items.first()).toHaveCSS('list-style-type', 'decimal');
+  });
+
   // T249: правой колонки у анализа нет - контент шириной с контейнер, схема не шире 800px.
   test('the content takes the full width of the container', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -336,6 +374,15 @@ test.describe('Book analysis: phone width (F03-4, §24 п.6)', () => {
     await expect(page.getByText(FIRST_RELATION.en)).toBeVisible();
     await expect(page.locator('figure svg[aria-label]')).toHaveCount(1);
     await expect(page.locator('figure svg[aria-label]')).toBeHidden();
+    // Схемы нет - номера вели бы в никуда (T250). Порог у схемы и номеров один.
+    const firstRelation = page.locator('figure:has(svg[aria-label]) ol > li').first();
+    await expect(firstRelation).toHaveCSS('list-style-type', 'disc');
+    await page.setViewportSize({ width: 768, height: 800 });
+    await expect(page.locator('figure svg[aria-label]')).toBeHidden();
+    await expect(firstRelation).toHaveCSS('list-style-type', 'disc');
+    await page.setViewportSize({ width: 769, height: 800 });
+    await expect(page.locator('figure svg[aria-label]')).toBeVisible();
+    await expect(firstRelation).toHaveCSS('list-style-type', 'decimal');
   });
 });
 
