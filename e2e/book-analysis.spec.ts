@@ -295,6 +295,28 @@ test.describe('Book analysis: wide screen (F03-4, §24 п.6, контроль)',
     await page.goto(analysisUrl('en', SLUG.full));
     await expect(page.locator('figure svg[aria-label]')).toBeVisible();
   });
+
+  // T249: правой колонки у анализа нет - контент шириной с контейнер, схема не шире 800px.
+  test('the content takes the full width of the container', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(analysisUrl('en', SLUG.full));
+    const width = async (selector: string) => {
+      const box = await page.locator(selector).first().boundingBox();
+      expect(box, selector).not.toBeNull();
+      return Math.round(box!.width);
+    };
+    const container = await page
+      .locator('[class*="analysisPage"] > [class*="container"]')
+      .evaluate((el) => {
+        const css = getComputedStyle(el);
+        return Math.round(
+          el.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight)
+        );
+      });
+    expect(container).toBeGreaterThan(1000);
+    expect(await width('#themes')).toBe(container);
+    expect(await width('figure svg[aria-label]')).toBeLessThanOrEqual(800);
+  });
 });
 
 test.describe('Book analysis: phone width (F03-4, §24 п.6)', () => {

@@ -15,7 +15,7 @@
 }
 
 .content {
-  max-width: $layout-max-width-md;
+  // Правой колонки на анализе нет: контент на всю ширину контейнера (T249).
   min-width: 0;
 }
 
@@ -329,7 +329,10 @@
 .relationSvg {
   display: block;
   width: 100%;
+  // Контент шириной с контейнер (T249): без предела схема не помещается в окно по высоте.
+  max-width: $layout-max-width-md;
   height: auto;
+  margin: 0 auto;
 
   @media (max-width: $breakpoint-xs) {
     display: none;
