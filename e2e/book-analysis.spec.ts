@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { getDictionary } from '@/lib/i18n/dictionaries';
 import { SUPPORTED_LANGS, type SupportedLang } from '@/lib/i18n/lang';
+import { layoutMaxWidthMd } from './layoutTokens';
 
 /**
  * Приёмка раздела «Разбор и анализ» в настоящем браузере (`F03-4`, `product.md` §24). Идёт против
@@ -335,26 +336,36 @@ test.describe('Book analysis: wide screen (F03-4, §24 п.6, контроль)',
   });
 
   // T249: правой колонки у анализа нет - контент шириной с контейнер, схема не шире 800px.
-  test('the content takes the full width of the container', async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(analysisUrl('en', SLUG.full));
-    const width = async (selector: string) => {
-      const box = await page.locator(selector).first().boundingBox();
-      expect(box, selector).not.toBeNull();
-      return Math.round(box!.width);
-    };
-    const container = await page
-      .locator('[class*="analysisPage"] > [class*="container"]')
-      .evaluate((el) => {
-        const css = getComputedStyle(el);
-        return Math.round(
-          el.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight)
-        );
-      });
-    expect(container).toBeGreaterThan(1000);
-    expect(await width('#themes')).toBe(container);
-    expect(await width('figure svg[aria-label]')).toBeLessThanOrEqual(800);
-  });
+  // Предел схемы - `$layout-max-width-md`, читается из токенов, а не повторяется числом (T255).
+  const RELATION_MAP_MAX_WIDTH = layoutMaxWidthMd();
+  // Контейнер заметно шире предела схемы, иначе «на всю ширину» неотличимо от «не шире схемы».
+  const MIN_CONTAINER_OVER_MAP = 100;
+  // 1440 - широкий экран (контейнер упирается в свой предел), 1024 - узкий десктоп, где контейнер
+  // уже окна, но всё ещё шире схемы (T255).
+  for (const viewportWidth of [1440, 1024]) {
+    test(`the content takes the full width of the container at ${viewportWidth}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: viewportWidth, height: 900 });
+      await page.goto(analysisUrl('en', SLUG.full));
+      const width = async (selector: string) => {
+        const box = await page.locator(selector).first().boundingBox();
+        expect(box, selector).not.toBeNull();
+        return Math.round(box!.width);
+      };
+      const container = await page
+        .locator('[class*="analysisPage"] > [class*="container"]')
+        .evaluate((el) => {
+          const css = getComputedStyle(el);
+          return Math.round(
+            el.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight)
+          );
+        });
+      expect(container).toBeGreaterThan(RELATION_MAP_MAX_WIDTH + MIN_CONTAINER_OVER_MAP);
+      expect(await width('#themes')).toBe(container);
+      expect(await width('figure svg[aria-label]')).toBeLessThanOrEqual(RELATION_MAP_MAX_WIDTH);
+    });
+  }
 });
 
 test.describe('Book analysis: phone width (F03-4, §24 п.6)', () => {

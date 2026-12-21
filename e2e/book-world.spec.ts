@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { layoutMaxWidthMd } from './layoutTokens';
 
 /**
  * Приёмка «Мира книги» в настоящем браузере (`F08-3b`, `batches.md` F08-3 «Посадка», `product.md`
@@ -452,6 +453,46 @@ test.describe('Book world: places at phone width (F08-12c-2, decision F08 | F08-
     const link = page.getByRole('link', { name: 'Salt Quay', exact: true });
     await expect(link).toBeVisible();
     await expect(link).toHaveAttribute('href', entityUrl('en', SLUG.book, 'salt-quay'));
+  });
+});
+
+// T255: правой колонки у «Мира книги» нет, как у анализа (T249) - разделы шириной с контейнер,
+// при переходе с анализа ширина не прыгает; карта держит свой предел `$layout-max-width-md`.
+test.describe('Book world: content width on desktop (T255)', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  const containerWidth = (page: import('@playwright/test').Page) =>
+    page.locator('[class*="wikiPage"] > [class*="container"]').evaluate((el) => {
+      const css = getComputedStyle(el);
+      return Math.round(
+        el.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight)
+      );
+    });
+
+  test('general page: sections take the container width, the map stays within its cap', async ({
+    page,
+  }) => {
+    await page.goto(wikiUrl('en', SLUG.book));
+    const container = await containerWidth(page);
+    expect(container).toBeGreaterThan(layoutMaxWidthMd());
+    const places = await page.locator('#places').boundingBox();
+    expect(places, '#places').not.toBeNull();
+    expect(Math.round(places!.width)).toBe(container);
+    const map = await page
+      .locator('#places')
+      .getByRole('img', { name: /^Literary map: places of the book/ })
+      .boundingBox();
+    expect(map, 'literary map').not.toBeNull();
+    expect(map!.width).toBeLessThanOrEqual(layoutMaxWidthMd());
+  });
+
+  test('entity page: the main block takes the container width', async ({ page }) => {
+    await page.goto(entityUrl('en', SLUG.book, 'anna-lark'));
+    const container = await containerWidth(page);
+    expect(container).toBeGreaterThan(layoutMaxWidthMd());
+    const first = await page.locator('[class*="wikiPage"] section[id]').first().boundingBox();
+    expect(first, 'first section').not.toBeNull();
+    expect(Math.round(first!.width)).toBe(container);
   });
 });
 
