@@ -304,7 +304,7 @@ test.describe('Book analysis: wide screen (F03-4, §24 п.6, контроль)',
     await page.goto(analysisUrl('en', SLUG.full));
     const svg = page.locator('figure svg[aria-label]');
     await expect(svg).toBeVisible();
-    const { overlaps, shapes, numbers } = await svg.evaluate((el) => {
+    const { overlaps, shapes, numbers, outside } = await svg.evaluate((el) => {
       const boxes = [...el.querySelectorAll<SVGGraphicsElement>('circle, text[class*="Name"]')].map(
         (node) => node.getBBox()
       );
@@ -323,11 +323,26 @@ test.describe('Book analysis: wide screen (F03-4, §24 п.6, контроль)',
         overlaps: pairs.length,
         shapes: boxes.length,
         numbers: [...el.querySelectorAll('text[class*="Number"]')].map((t) => t.textContent),
+        // Цифра в своём кружке: по ширине не выходит за его края, середина её рамки - не дальше
+        // половины радиуса от центра. Высоту рамки не сравниваем с радиусом: она берётся из метрик
+        // шрифта (ascent и descent), а не из самих цифр, и зависит от шрифта машины.
+        outside: [...el.querySelectorAll<SVGTextElement>('text[class*="Number"]')].filter((t) => {
+          const circle = t.parentElement?.querySelector('circle');
+          if (!circle) return true;
+          const { x, y, width, height } = t.getBBox();
+          const [cx, cy, r] = [circle.cx, circle.cy, circle.r].map((v) => v.baseVal.value);
+          return (
+            x < cx - r ||
+            x + width > cx + r ||
+            Math.hypot(x + width / 2 - cx, y + height / 2 - cy) > r / 2
+          );
+        }).length,
       };
     });
     expect(numbers.length).toBeGreaterThanOrEqual(2);
     expect(shapes).toBeGreaterThan(numbers.length);
     expect(overlaps).toBe(0);
+    expect(outside).toBe(0);
 
     const items = page.locator('figure:has(svg[aria-label]) ol > li');
     const listed = await items.evaluateAll((all) => all.map((li) => li.getAttribute('value')));

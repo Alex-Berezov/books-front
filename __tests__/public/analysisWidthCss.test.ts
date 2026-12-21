@@ -35,6 +35,10 @@ const rules = (source: string, name: string) => {
   return bodies;
 };
 const noWidth = /(?<!min-)(width|inline-size)\s*:/;
+// Предел ширины токеном, одно выражение на оба места: `max-width: $layout-max-width-md` или
+// `max-width: min(100%, $layout-max-width-md)`. Выражение вокруг токена (`calc(... * 2)`) - не предел.
+const cappedByToken =
+  /max-width:\s*(\$layout-max-width-md|min\(100%,\s*\$layout-max-width-md\))\s*;/;
 
 describe('ширина страницы анализа', () => {
   it('разбор видит правило во вложенном @media и в списке селекторов', () => {
@@ -42,6 +46,16 @@ describe('ширина страницы анализа', () => {
     expect(rules(sample, 'a')).toHaveLength(2);
     expect(rules(sample, 'a')[0]).toMatch(noWidth);
     expect(rules(sample, 'ab')).toHaveLength(0);
+  });
+
+  it('предел токеном - только сам токен или min(100%, токен), выражение вокруг него - нет', () => {
+    expect('max-width: $layout-max-width-md;').toMatch(cappedByToken);
+    expect('max-width: min(100%, $layout-max-width-md);').toMatch(cappedByToken);
+    expect('max-width: calc($layout-max-width-md * 2);').not.toMatch(cappedByToken);
+    expect('max-width: min(100%, calc($layout-max-width-md * 2));').not.toMatch(cappedByToken);
+    expect('max-width: $layout-max-width-mdx;').not.toMatch(cappedByToken);
+    expect('max-width: none;').not.toMatch(cappedByToken);
+    expect('max-width: $layout-max-width-md\n').not.toMatch(cappedByToken);
   });
 
   it('основной блок .content не ограничен по ширине ни в одном правиле', () => {
@@ -54,10 +68,10 @@ describe('ширина страницы анализа', () => {
     expect(rules(wiki, 'content').length).toBeGreaterThan(0);
     for (const body of rules(wiki, 'content')) expect(body).not.toMatch(noWidth);
     // А карта мира держит свой предел, как схема отношений на анализе.
-    expect(rules(wiki, 'mapFigure').join('\n')).toMatch(/max-width:[^;]*\$layout-max-width-md/);
+    expect(rules(wiki, 'mapFigure').join('\n')).toMatch(cappedByToken);
   });
 
   it('схема отношений не растёт вместе с контентом', () => {
-    expect(rules(css, 'relationSvg').join('\n')).toMatch(/max-width:\s*\$layout-max-width-md/);
+    expect(rules(css, 'relationSvg').join('\n')).toMatch(cappedByToken);
   });
 });
