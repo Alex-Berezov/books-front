@@ -25,7 +25,6 @@ import { handleContentFailure, isNotFoundError } from '@/lib/utils/content-failu
 import { isOptimizableHost } from '@/lib/utils/image-host';
 import { serializeJsonLd } from '@/lib/utils/json-ld';
 import { logError } from '@/lib/utils/log-error';
-import type { AnalysisSectionLinks } from './BookExtraDetails';
 import type { SupportedLang } from '@/lib/i18n/lang';
 import type { Metadata } from 'next';
 import { buildAnalysisSectionLinks } from './analysis/analysisAnchors';
@@ -33,8 +32,9 @@ import { getCachedBookAnalysis } from './analysis/analysisData';
 import { resolveAuthorHref } from './authorHref';
 import styles from './book.module.scss';
 import { BOOK_ANCHORS } from './bookAnchors';
-import { BookActions, BookExtraDetails, BookRating, BookReviews } from './BookClientIslands';
+import { BookActions, BookRating, BookReviews } from './BookClientIslands';
 import { getCachedBookOverview, getCachedBookSeo } from './bookData';
+import BookExtraDetails, { type AnalysisSectionLinks } from './BookExtraDetails';
 import { BookTaxonomyChips } from './BookTaxonomyChips';
 import DescriptionWrapper from './DescriptionWrapper';
 import { RelatedBooksSection } from './RelatedBooksSection';
@@ -508,7 +508,7 @@ export default async function BookDetailPage({ params }: Props) {
 
         {activeVersion && (
           <BookExtraDetails
-            // Тексты пар уже в блоке под описанием: острову нужен только факт их наличия.
+            // Тексты пар уже в блоке под описанием: блоку нужен только факт их наличия.
             activeVersion={{ ...activeVersion, editorialFaq: undefined }}
             hasEditorialFaq={editorialFaq.length > 0}
             analysisLinks={analysisLinks}

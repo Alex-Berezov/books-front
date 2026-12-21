@@ -4,6 +4,8 @@
 // компоненте не принимает (сборка падает), поэтому вызовы живут здесь, а `page.tsx` только
 // рисует их (`LEGACY-448`, `T121`). Поведение прежнее: на сервере острова не рендерились
 // и на next 14 (`BailoutToCSR` в `next/dist/shared/lib/lazy-dynamic/loadable.js`).
+// Блоки с якорями и текстом для поисковиков (символы, персонажи, цитаты - `BookExtraDetails`)
+// сюда не кладутся: без серверного HTML ссылка `#characters` не докручивает (`T253`).
 
 import dynamic from 'next/dynamic';
 import { SkeletonBlock } from '@/components/common/Skeleton';
@@ -23,10 +25,6 @@ export const ReviewsLoading = () => {
 export const BookReviews = dynamic(() => import('@/components/public/reviews/BookReviews'), {
   ssr: false,
   loading: ReviewsLoading,
-});
-
-export const BookExtraDetails = dynamic(() => import('./BookExtraDetails'), {
-  ssr: false,
 });
 
 export const BookActions = dynamic(() => import('./BookActions'), {

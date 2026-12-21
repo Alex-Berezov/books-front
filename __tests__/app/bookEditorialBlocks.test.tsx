@@ -44,13 +44,16 @@ vi.mock('@/app/[lang]/book/[slug]/analysis/analysisData', () => ({
   getCachedBookAnalysis: mocks.getCachedBookAnalysis,
 }));
 
-vi.mock('@/app/[lang]/book/[slug]/BookClientIslands', () => ({
-  BookActions: () => null,
-  // Слот «Герои книги» отрисован: его место внутри блока проверяет `bookExtraDetailsWorld.test.tsx`.
-  BookExtraDetails: (props: { heroesSlot?: ReactNode }) => {
+// Слот «Герои книги» отрисован: его место внутри блока проверяет `bookExtraDetailsWorld.test.tsx`.
+vi.mock('@/app/[lang]/book/[slug]/BookExtraDetails', () => ({
+  default: (props: { heroesSlot?: ReactNode }) => {
     mocks.extraDetailsProps(props);
     return <>{props.heroesSlot}</>;
   },
+}));
+
+vi.mock('@/app/[lang]/book/[slug]/BookClientIslands', () => ({
+  BookActions: () => null,
   BookRating: () => null,
   BookReviews: () => null,
 }));
