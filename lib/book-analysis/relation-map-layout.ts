@@ -112,7 +112,10 @@ export interface RelationMapLayout {
   nodes: RelationMapNode[];
   /** Центры кружков с номерами - в порядке пар. */
   badges: Point[];
-  /** Остался ли наезд кружков, имён или номеров: среди опробованных поворотов места не нашлось. */
+  /**
+   * Остался ли наезд кружков, имён или номеров: среди опробованных поворотов места не нашлось.
+   * Линия сквозь чужого героя наездом не считается - принятый предел (решение арбитра `T250`).
+   */
   hasHits: boolean;
 }
 
@@ -135,12 +138,45 @@ interface Shape extends Point {
 
 type Cost = (shape: Shape) => number;
 
-interface Arrangement {
+export interface Arrangement {
   layout: RelationMapLayout;
   cost: number;
 }
 
+/** Расчёт на предельных 66 связях идёт до 0,4 с: одну карту (анализ и «Мир книги») считаем раз. */
+const LAYOUT_CACHE_MAX = 8;
+const layoutCache = new Map<string, RelationMapLayout>();
+
 export function layoutRelationMap(
+  characters: readonly LayoutCharacter[],
+  pairs: readonly (readonly [string, string])[]
+): RelationMapLayout {
+  // Ключ - только то, что читает расчёт: лишние поля героя не дают промаха.
+  const input = JSON.stringify([characters.map(({ key, name, role }) => [key, name, role]), pairs]);
+  const cached = layoutCache.get(input);
+  if (cached) return cached;
+  // Кэш общий для всех запросов сервера: отданный объект заморожен, чтобы его нельзя было испортить.
+  const layout = freezeLayout(computeLayout(characters, pairs));
+  if (layoutCache.size >= LAYOUT_CACHE_MAX) {
+    layoutCache.delete(layoutCache.keys().next().value as string);
+  }
+  layoutCache.set(input, layout);
+  return layout;
+}
+
+function freezeLayout(layout: RelationMapLayout): RelationMapLayout {
+  layout.nodes.forEach((node) => {
+    Object.freeze(node.nameLines);
+    Object.freeze(node.nameSpaceBefore);
+    Object.freeze(node);
+  });
+  layout.badges.forEach((badge) => Object.freeze(badge));
+  Object.freeze(layout.nodes);
+  Object.freeze(layout.badges);
+  return Object.freeze(layout);
+}
+
+function computeLayout(
   characters: readonly LayoutCharacter[],
   pairs: readonly (readonly [string, string])[]
 ): RelationMapLayout {
@@ -160,7 +196,7 @@ export function layoutRelationMap(
 }
 
 /** Чистая расстановка лучше любой с наездом, какой бы дешёвой та ни была; дальше решает цена. */
-function isBetter(next: Arrangement, best: Arrangement): boolean {
+export function isBetter(next: Arrangement, best: Arrangement): boolean {
   if (next.layout.hasHits !== best.layout.hasHits) return !next.layout.hasHits;
   return next.cost < best.cost;
 }
@@ -211,9 +247,7 @@ function lineCost(
   links.forEach(([from, to], i) => {
     const line = { from: points[from], to: points[to] };
     points.forEach((p, n) => {
-      if (n === from || n === to) return;
-      const reach = RELATION_MAP_NODE_RADIUS[characters[n].role] + GAP;
-      if (pointToSegment(p, line) < reach) cost += THROUGH_NODE_COST;
+      if (n !== from && n !== to && throughNode(characters[n], p, line)) cost += THROUGH_NODE_COST;
     });
     for (const [a, b] of links.slice(i + 1)) {
       if (a === from || a === to || b === from || b === to) continue;
@@ -221,6 +255,14 @@ function lineCost(
     }
   });
   return cost;
+}
+
+/**
+ * Линия идёт сквозь героя: ближе его кружка с зазором (обводка кружка и толщина линии - по 2 единицы).
+ * Одно правило на цену поворота; схему не прячет (решение арбитра `T250`).
+ */
+function throughNode(character: LayoutCharacter, p: Point, line: Segment): boolean {
+  return pointToSegment(p, line) < RELATION_MAP_NODE_RADIUS[character.role] + GAP;
 }
 
 /** Имена и номера для данных мест героев и цена всей расстановки. */

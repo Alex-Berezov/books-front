@@ -5,6 +5,9 @@ import {
   type RelationMap,
 } from '@/lib/book-analysis/relation-map';
 import {
+  type Arrangement,
+  isBetter,
+  layoutRelationMap,
   RELATION_MAP_BADGE_RADIUS,
   RELATION_MAP_NAME_TEXT,
   RELATION_MAP_NODE_RADIUS,
@@ -317,7 +320,68 @@ describe('расстановка карты: имена, номера и лин�
       named('b', 'Борис', 'secondary'),
     ])!;
     expect(map.lines).toHaveLength(3);
+    // Опора теста: второстепенные на вертикали через центр, линия между ними идёт через него;
+    // главный поэтому сдвинут с центра дальше своего кружка. Без этого проверка «сквозь» ничего не доказывала.
+    const at = (key: string) => map.nodes.find((n) => n.key === key)!;
+    expect([at('a').x, at('b').x]).toEqual([400, 400]);
+    expect(Math.abs(at('m').x - 400)).toBeGreaterThan(RELATION_MAP_NODE_RADIUS.main);
     expect(problems(map)).toEqual([]);
+  });
+
+  it('выбор расстановки: чистая лучше дешёвой с наездом, при равенстве решает цена', () => {
+    const arrangement = (hasHits: boolean, cost: number) =>
+      ({ layout: { hasHits }, cost }) as unknown as Arrangement;
+    expect(isBetter(arrangement(false, 900), arrangement(true, 1))).toBe(true);
+    expect(isBetter(arrangement(true, 1), arrangement(false, 900))).toBe(false);
+    expect(isBetter(arrangement(false, 5), arrangement(false, 9))).toBe(true);
+    expect(isBetter(arrangement(true, 9), arrangement(true, 5))).toBe(false);
+    // Равная цена - остаётся найденная раньше: иначе расстановка зависела бы от порядка перебора.
+    expect(isBetter(arrangement(false, 5), arrangement(false, 5))).toBe(false);
+  });
+
+  it('та же карта считается один раз: равный вход свежими массивами отдаёт тот же расчёт', () => {
+    const characters = (extra: string) => [
+      { key: 'a', name: 'Анна', role: 'main' as const, note: extra },
+      { key: 'b', name: 'Борис', role: 'secondary' as const },
+      { key: 'c', name: 'Вера', role: 'secondary' as const },
+    ];
+    const pairs = (): [string, string][] => [
+      ['a', 'b'],
+      ['a', 'c'],
+    ];
+    const first = layoutRelationMap(characters('x'), pairs());
+    // Лишнее поле героя на расчёт не влияет и промаха не даёт.
+    expect(layoutRelationMap(characters('y'), pairs())).toBe(first);
+    expect(Object.isFrozen(first.nodes[0])).toBe(true);
+    // Другая карта - другой расчёт.
+    expect(
+      layoutRelationMap(characters('x'), [
+        ['a', 'b'],
+        ['b', 'c'],
+      ])
+    ).not.toBe(first);
+  });
+
+  it('кэш держит не больше восьми карт: девятая вытесняет самую старую', () => {
+    const mapOf = (i: number) =>
+      [
+        [
+          { key: 'a', name: `Анна ${i}`, role: 'main' as const },
+          { key: 'b', name: 'Борис', role: 'secondary' as const },
+          { key: 'c', name: 'Вера', role: 'secondary' as const },
+        ],
+        [
+          ['a', 'b'],
+          ['a', 'c'],
+        ],
+      ] as const;
+    const oldest = layoutRelationMap(...mapOf(100));
+    const kept = new Map<number, unknown>();
+    for (let i = 101; i <= 108; i += 1) kept.set(i, layoutRelationMap(...mapOf(i)));
+    // Восемь более новых карт на месте - вытеснена именно самая старая, а не любая.
+    for (let i = 101; i <= 108; i += 1) expect(layoutRelationMap(...mapOf(i))).toBe(kept.get(i));
+    expect(layoutRelationMap(...mapOf(100))).not.toBe(oldest);
+    expect(layoutRelationMap(...mapOf(100))).toEqual(oldest);
   });
 
   it('длинное имя переносится целиком и не выходит за поле', () => {
@@ -375,10 +439,11 @@ describe('расстановка карты: имена, номера и лин�
     count: { maps: number; main: number; secondary: number; links: number },
     heroName: (hero: number, map: number) => string
   ): RelationMap[] {
-    let state = 7;
+    // BigInt: произведение state на множитель выходит за 2^53, в числах младшие разряды терялись.
+    let state = 7n;
     const random = (below: number) => {
-      state = (state * 1103515245 + 12345) % 2147483648;
-      return Math.floor((state / 2147483648) * below);
+      state = (state * 1103515245n + 12345n) % 2147483648n;
+      return Math.floor((Number(state) / 2147483648) * below);
     };
     const heroes = count.main + count.secondary;
     return Array.from({ length: count.maps }, (_, round) => {
@@ -431,11 +496,19 @@ describe('расстановка карты: имена, номера и лин�
       const names = round % 2 ? long : short;
       return names[(i + round) % names.length];
     });
+    // От 20 связей линия сквозь чужого героя - принятый предел (решения арбитра `T250`, `T255`),
+    // но не чаще 5 карт из 20 - верх замеров T250; наезды и номера у чужой линии - строго.
+    const throughHero = (map: RelationMap) => problems(map).some((p) => / сквозь /.test(p));
+    const allowed = (p: string) => links >= 20 && / сквозь /.test(p);
     maps.forEach((map, round) => {
-      expect(problems(map), `карта ${round}`).toEqual([]);
+      expect(
+        problems(map).filter((p) => !allowed(p)),
+        `карта ${round}`
+      ).toEqual([]);
       expect(strayNames(map), `карта ${round}`).toEqual([]);
       expect(map.isReadable).toBe(true);
     });
+    expect(maps.filter(throughHero).length).toBeLessThanOrEqual(links >= 20 ? 5 : 0);
   });
 
   it.each([
@@ -474,7 +547,7 @@ describe('расстановка карты: имена, номера и лин�
       Array.from({ length: 8 }, (_, k) => words[(i * 3 + round + k * 2) % words.length]).join(' ')
     );
     // Наезд имени на имя - не нулевой просвет, а отрицательный: без этого схема с налезшими
-    // именами выходила читаемой. Измерено: 19 карт из 60 остаются без схемы.
+    // именами выходила читаемой. Измерено на точном генераторе: 11 карт из 60 остаются без схемы.
     const unreadable = maps.filter((map) => !map.isReadable).length;
     expect(unreadable).toBeGreaterThan(0);
     expect(unreadable).toBeLessThan(maps.length / 2);

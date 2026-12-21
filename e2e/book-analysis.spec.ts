@@ -341,7 +341,7 @@ test.describe('Book analysis: wide screen (F03-4, §24 п.6, контроль)',
   // Контейнер заметно шире предела схемы, иначе «на всю ширину» неотличимо от «не шире схемы».
   const MIN_CONTAINER_OVER_MAP = 100;
   // 1440 - широкий экран (контейнер упирается в свой предел), 1024 - узкий десктоп, где контейнер
-  // уже окна, но всё ещё шире схемы (T255).
+  // ещё не упёрся в свой предел (он равен окну за вычетом отступов), но всё ещё шире схемы (T255).
   for (const viewportWidth of [1440, 1024]) {
     test(`the content takes the full width of the container at ${viewportWidth}px`, async ({
       page,
