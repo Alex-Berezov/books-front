@@ -129,6 +129,10 @@
     position: sticky;
     top: var(--site-header-offset);
     align-self: start;
+    // Низкое окно и длинное оглавление: колонка прокручивается сама, нижние пункты не уходят за край (T254).
+    max-height: calc(100vh - var(--site-header-offset) - #{$spacing-md});
+    max-height: calc(100dvh - var(--site-header-offset) - #{$spacing-md});
+    overflow-y: auto;
   }
 }
 

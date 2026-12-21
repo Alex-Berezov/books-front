@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { getDictionary } from '@/lib/i18n/dictionaries';
 import { SUPPORTED_LANGS, type SupportedLang } from '@/lib/i18n/lang';
 import { formatLongDateUtc } from '@/lib/utils/date';
+import { breakpoints } from '@/styles/tokens';
 
 /**
  * Приёмка вариантов пересказа в настоящем браузере (`F04-4`, `product.md` §9). Идёт против бэкенда
@@ -386,8 +387,7 @@ test.describe('Summary variants: the full book on every language (F04-4, §9 п.
           sectionTitle(lang, n),
         ];
         const listed = nodeOf(nodes, 'BreadcrumbList')?.itemListElement as
-          | Array<{ name: string }>
-          | undefined;
+          Array<{ name: string }> | undefined;
         expect(listed?.map((item) => item.name)).toEqual(crumbs);
         const visible = page
           .getByRole('navigation', { name: dict.a11y.breadcrumb })
@@ -681,5 +681,56 @@ test.describe('Summary variants: phone width (F04-4, §9 п.11)', () => {
     await expect(page.locator('h1')).toBeVisible();
     await expect(page.locator(SECTIONS_TOC)).toBeVisible();
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+  });
+});
+
+// T254: боковая колонка пересказа липнет под шапкой от `$breakpoint-md` и не выше окна:
+// в низком окне она прокручивается сама, нижние пункты не уходят за край экрана.
+// Оглавление разделов (заголовок и три пункта en) выше колонки такого окна.
+const LOW_WINDOW_HEIGHT = 220;
+const MAX_GAP_BELOW_HEADER = 40;
+
+test.describe('Summary sidebar: sticky from the md breakpoint (T254)', () => {
+  const sidebar = (page: Page) => page.locator('main aside').first();
+  const sidebarState = (page: Page) =>
+    sidebar(page).evaluate((aside) => {
+      const header = document.querySelector('header')?.getBoundingClientRect();
+      return {
+        position: getComputedStyle(aside).position,
+        top: Math.round(aside.getBoundingClientRect().top - (header?.bottom ?? 0)),
+        bottom: aside.getBoundingClientRect().bottom,
+        windowHeight: window.innerHeight,
+        scrollHeight: aside.scrollHeight,
+        clientHeight: aside.clientHeight,
+      };
+    });
+
+  test(`${breakpoints.md - 1}px: the sidebar is not sticky`, async ({ page }) => {
+    await page.setViewportSize({ width: breakpoints.md - 1, height: LOW_WINDOW_HEIGHT });
+    await page.goto(sectionUrl('en', SLUG.full, 1));
+    expect((await sidebarState(page)).position).not.toBe('sticky');
+  });
+
+  test(`${breakpoints.md}px, low window: the sidebar stays below the header and scrolls inside itself`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: breakpoints.md, height: LOW_WINDOW_HEIGHT });
+    // Страница раздела: в её колонке оглавление разделов со ссылками.
+    await page.goto(sectionUrl('en', SLUG.full, 1));
+    await expect(sidebar(page).locator('a')).not.toHaveCount(0);
+    await page.evaluate(() => window.scrollTo(0, 600));
+    await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBeGreaterThan(0);
+
+    const aside = await sidebarState(page);
+    expect(aside.top).toBeGreaterThanOrEqual(0);
+    expect(aside.top).toBeLessThanOrEqual(MAX_GAP_BELOW_HEADER);
+    expect(aside.bottom).toBeLessThanOrEqual(aside.windowHeight);
+    // Оглавление длиннее окна: без предела высоты колонка была бы выше него.
+    expect(aside.scrollHeight).toBeGreaterThan(aside.clientHeight);
+
+    // Последний пункт колонки достижим её собственной прокруткой.
+    const last = sidebar(page).locator('a').last();
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport();
   });
 });

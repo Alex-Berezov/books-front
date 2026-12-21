@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { getDictionary } from '@/lib/i18n/dictionaries';
 import { SUPPORTED_LANGS } from '@/lib/i18n/lang';
 import { countGoogle } from './google';
+import { breakpoints } from '@/styles/tokens';
 
 /**
  * Страницы доверия в настоящем браузере (`F01-4`, `product.md` §2-5, §9): переход из подвала,
@@ -161,6 +162,7 @@ test.describe('Trust pages in five languages (F01-7)', () => {
 // заголовок под неё. Высота строки меню зависит от шрифта системы, поэтому сверяется не число,
 // а что цель ниже шапки и не дальше двух строк от неё.
 test.describe('Sticky header offset', () => {
+  const MAX_GAP_BELOW_HEADER = 40;
   const gapBelowHeader = async (page: Page, target: string) => {
     const header = await page.locator('header').first().boundingBox();
     const box = await page.locator(target).boundingBox();
@@ -169,10 +171,10 @@ test.describe('Sticky header offset', () => {
   const expectBelowHeader = async (page: Page, target: string) => {
     await expect(page.locator(target)).toBeInViewport();
     await expect.poll(() => gapBelowHeader(page, target)).toBeGreaterThanOrEqual(0);
-    expect(await gapBelowHeader(page, target)).toBeLessThanOrEqual(40);
+    expect(await gapBelowHeader(page, target)).toBeLessThanOrEqual(MAX_GAP_BELOW_HEADER);
   };
 
-  for (const width of [375, 768, 1280]) {
+  for (const width of [375, breakpoints.sm, breakpoints.md - 1, breakpoints.md, 1280]) {
     for (const lang of SUPPORTED_LANGS) {
       test(`${lang}, ${width}px: a table-of-contents target lands below the header`, async ({
         page,
@@ -190,8 +192,19 @@ test.describe('Sticky header offset', () => {
         );
         await page.setViewportSize({ width, height: 800 });
         await page.goto(`/${lang}/privacy`);
-        if (width >= 768)
-          await expect(page.locator(`header nav a[href="/${lang}/audiobooks"]`)).toBeVisible();
+        if (width >= breakpoints.sm) {
+          const audiobooks = page.locator(`header nav a[href="/${lang}/audiobooks"]`);
+          await expect(audiobooks).toBeVisible();
+          // Меню в одну строку и целиком в окне: последний пункт не уходит за правый край (T254).
+          const navLinks = page.locator('header nav a');
+          const first = await navLinks.first().boundingBox();
+          const last = await navLinks.last().boundingBox();
+          expect(first).not.toBeNull();
+          expect(last).not.toBeNull();
+          expect(Math.round(last!.y)).toBe(Math.round(first!.y));
+          const clientWidth = await page.evaluate(() => document.documentElement.clientWidth);
+          expect(Math.floor(last!.x + last!.width)).toBeLessThanOrEqual(clientWidth);
+        }
         const links = page.locator('main a[href^="#"]');
         expect(await links.count()).toBeGreaterThan(1);
         const link = links.nth(1);
@@ -223,10 +236,27 @@ test.describe('Sticky header offset', () => {
     expect(await scrollY()).toBe(1500);
   });
 
-  test('the skip link shows the start of the page below the header', async ({ page }) => {
+  test('the skip link, pressed from the keyboard, leads to the content below the header', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/en/privacy');
+    await page.keyboard.press('Tab');
+    const skipLink = page.locator('a.skip-link');
+    await expect(skipLink).toBeFocused();
+    await expect(skipLink).toBeInViewport();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/#main-content$/);
+    await expectBelowHeader(page, '#main-content');
+  });
+
+  test('the start of the page, opened by its anchor from a scrolled page, is below the header', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/en/privacy');
     await page.evaluate(() => window.scrollTo(0, 1500));
+    await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBe(1500);
     await page.evaluate(() => {
       window.location.hash = 'main-content';
     });

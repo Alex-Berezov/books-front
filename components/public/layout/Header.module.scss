@@ -271,6 +271,12 @@
   transition: all $transition-fast;
   text-decoration: none;
 
+  // Узкий планшет: es с аудиокнигами при полном поле не помещался в строку и уходил за край
+  // экрана (T254); строка остаётся одной, чтобы высота шапки не менялась.
+  @media (min-width: $breakpoint-sm) and (max-width: #{$breakpoint-md - 1px}) {
+    padding: $spacing-xs;
+  }
+
   &:hover {
     color: #ffffff;
     background-color: rgba(255, 255, 255, 0.1);
