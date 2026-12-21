@@ -195,15 +195,25 @@ test.describe('Sticky header offset', () => {
         if (width >= breakpoints.sm) {
           const audiobooks = page.locator(`header nav a[href="/${lang}/audiobooks"]`);
           await expect(audiobooks).toBeVisible();
-          // Меню в одну строку и целиком в окне: последний пункт не уходит за правый край (T254).
-          const navLinks = page.locator('header nav a');
-          const first = await navLinks.first().boundingBox();
-          const last = await navLinks.last().boundingBox();
-          expect(first).not.toBeNull();
-          expect(last).not.toBeNull();
-          expect(Math.round(last!.y)).toBe(Math.round(first!.y));
+          // Меню в один ряд и целиком в окне (T254, T255 (д)): центры всех видимых пунктов на одной
+          // высоте - пункт с текстом, сломанным внутри ссылки, выше соседей по верху, но не по центру
+          // (`align-items: center`); последний пункт не уходит за правый край.
+          const navRow = () =>
+            page.locator('header nav a').evaluateAll((els) =>
+              els
+                .map((el) => el.getBoundingClientRect())
+                .filter((r) => r.width > 0 && r.height > 0)
+                .map((r) => ({ center: r.y + r.height / 2, right: Math.floor(r.x + r.width) }))
+            );
+          await expect
+            .poll(async () => {
+              const row = await navRow();
+              return row.length > 1 && row.every((it) => Math.abs(it.center - row[0].center) <= 2);
+            })
+            .toBe(true);
+          const row = await navRow();
           const clientWidth = await page.evaluate(() => document.documentElement.clientWidth);
-          expect(Math.floor(last!.x + last!.width)).toBeLessThanOrEqual(clientWidth);
+          expect(row[row.length - 1].right).toBeLessThanOrEqual(clientWidth);
         }
         const links = page.locator('main a[href^="#"]');
         expect(await links.count()).toBeGreaterThan(1);

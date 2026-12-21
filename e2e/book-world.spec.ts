@@ -496,6 +496,30 @@ test.describe('Book world: content width on desktop (T255)', () => {
   });
 });
 
+// T255 (е): узкий десктоп - контейнер уже предела карты, разделы всё равно шириной с контейнер.
+test.describe('Book world: content width at 1024px (T255)', () => {
+  test.use({ viewport: { width: 1024, height: 900 } });
+
+  test('general page and entity page: sections take the container width', async ({ page }) => {
+    const containerWidth = () =>
+      page.locator('[class*="wikiPage"] > [class*="container"]').evaluate((el) => {
+        const css = getComputedStyle(el);
+        return Math.round(
+          el.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight)
+        );
+      });
+    await page.goto(wikiUrl('en', SLUG.book));
+    const places = await page.locator('#places').boundingBox();
+    expect(places, '#places').not.toBeNull();
+    expect(Math.round(places!.width)).toBe(await containerWidth());
+
+    await page.goto(entityUrl('en', SLUG.book, 'anna-lark'));
+    const first = await page.locator('[class*="wikiPage"] section[id]').first().boundingBox();
+    expect(first, 'first section').not.toBeNull();
+    expect(Math.round(first!.width)).toBe(await containerWidth());
+  });
+});
+
 // Литературная карта (F08-12d, решение `F08 | F08-12d` Р5): реальное место сида `london` с точкой
 // Wikidata; тайлы бэкенд контейнера CI берёт подставным транспортом (`WORLD_MAP_TILE_STUB=png`),
 // в живой OSM прогон не ходит. Карты нет - тест красный: блок обязан быть в серверном HTML.
