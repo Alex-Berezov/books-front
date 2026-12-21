@@ -686,9 +686,12 @@ test.describe('Summary variants: phone width (F04-4, §9 п.11)', () => {
 
 // T254: боковая колонка пересказа липнет под шапкой от `$breakpoint-md` и не выше окна:
 // в низком окне она прокручивается сама, нижние пункты не уходят за край экрана.
-// Оглавление разделов (заголовок и три пункта en) выше колонки такого окна.
+// Оглавление разделов (заголовок и пункты en) выше колонки такого окна.
 const LOW_WINDOW_HEIGHT = 220;
 const MAX_GAP_BELOW_HEADER = 40;
+/** Прокрутка за точку прилипания: не липкая колонка ушла бы на столько же выше, под шапку. */
+const MIN_SCROLL_PAST_STICK = 24;
+const MAX_SCROLL_PAST_STICK = 80;
 
 test.describe('Summary sidebar: sticky from the md breakpoint (T254)', () => {
   const sidebar = (page: Page) => page.locator('main aside').first();
@@ -718,8 +721,31 @@ test.describe('Summary sidebar: sticky from the md breakpoint (T254)', () => {
     // Страница раздела: в её колонке оглавление разделов со ссылками.
     await page.goto(sectionUrl('en', SLUG.full, 1));
     await expect(sidebar(page).locator('a')).not.toHaveCount(0);
-    await page.evaluate(() => window.scrollTo(0, 600));
-    await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBeGreaterThan(0);
+    await page.evaluate(() => document.fonts.ready);
+    await expect.poll(async () => (await sidebarState(page)).position).toBe('sticky');
+
+    // Прокрутка за точку прилипания, но в пределах сетки: текст раздела в сиде короткий, при
+    // прокрутке дальше конца сетки колонка уезжает вместе с ней - это не отказ липкости.
+    const plan = await sidebar(page).evaluate((aside) => {
+      const stickyTop = parseFloat(getComputedStyle(aside).top);
+      const rect = aside.getBoundingClientRect();
+      const grid = aside.parentElement?.getBoundingClientRect();
+      return {
+        stickyTop,
+        stickPoint: rect.top + window.scrollY - stickyTop,
+        room: (grid?.bottom ?? rect.bottom) - rect.bottom,
+      };
+    });
+    expect(Number.isFinite(plan.stickyTop)).toBe(true);
+    const past = Math.min(MAX_SCROLL_PAST_STICK, Math.floor(plan.room / 2));
+    expect(past, 'ход колонки в сетке').toBeGreaterThan(MIN_SCROLL_PAST_STICK);
+    const target = Math.round(plan.stickPoint + past);
+    await page.evaluate((y) => window.scrollTo(0, y), target);
+    await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBe(target);
+    // Колонка держится на своём `top`; не липкая была бы на `past` пикселей выше.
+    await expect
+      .poll(() => sidebar(page).evaluate((aside) => Math.round(aside.getBoundingClientRect().top)))
+      .toBe(Math.round(plan.stickyTop));
 
     const aside = await sidebarState(page);
     expect(aside.top).toBeGreaterThanOrEqual(0);
