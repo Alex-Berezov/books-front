@@ -456,18 +456,17 @@ test.describe('Book world: places at phone width (F08-12c-2, decision F08 | F08-
   });
 });
 
+// Внутренняя ширина контейнера страницы мира (без padding) - с ней сверяются ширины разделов.
+const containerWidth = (page: import('@playwright/test').Page) =>
+  page.locator('[class*="wikiPage"] > [class*="container"]').evaluate((el) => {
+    const css = getComputedStyle(el);
+    return Math.round(el.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight));
+  });
+
 // T255: правой колонки у «Мира книги» нет, как у анализа (T249) - разделы шириной с контейнер,
 // при переходе с анализа ширина не прыгает; карта держит свой предел `$layout-max-width-md`.
 test.describe('Book world: content width on desktop (T255)', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
-
-  const containerWidth = (page: import('@playwright/test').Page) =>
-    page.locator('[class*="wikiPage"] > [class*="container"]').evaluate((el) => {
-      const css = getComputedStyle(el);
-      return Math.round(
-        el.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight)
-      );
-    });
 
   test('general page: sections take the container width, the map stays within its cap', async ({
     page,
@@ -501,22 +500,16 @@ test.describe('Book world: content width at 1024px (T255)', () => {
   test.use({ viewport: { width: 1024, height: 900 } });
 
   test('general page and entity page: sections take the container width', async ({ page }) => {
-    const containerWidth = () =>
-      page.locator('[class*="wikiPage"] > [class*="container"]').evaluate((el) => {
-        const css = getComputedStyle(el);
-        return Math.round(
-          el.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight)
-        );
-      });
     await page.goto(wikiUrl('en', SLUG.book));
+    const container = await containerWidth(page);
     const places = await page.locator('#places').boundingBox();
     expect(places, '#places').not.toBeNull();
-    expect(Math.round(places!.width)).toBe(await containerWidth());
+    expect(Math.round(places!.width)).toBe(container);
 
     await page.goto(entityUrl('en', SLUG.book, 'anna-lark'));
     const first = await page.locator('[class*="wikiPage"] section[id]').first().boundingBox();
     expect(first, 'first section').not.toBeNull();
-    expect(Math.round(first!.width)).toBe(await containerWidth());
+    expect(Math.round(first!.width)).toBe(await containerWidth(page));
   });
 });
 

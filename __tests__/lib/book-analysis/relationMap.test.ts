@@ -352,7 +352,14 @@ describe('расстановка карты: имена, номера и лин�
     const first = layoutRelationMap(characters('x'), pairs());
     // Лишнее поле героя на расчёт не влияет и промаха не даёт.
     expect(layoutRelationMap(characters('y'), pairs())).toBe(first);
-    expect(Object.isFrozen(first.nodes[0])).toBe(true);
+    expect(first.nodes.every((node) => Object.isFrozen(node))).toBe(true);
+    // Роль героя входит в ключ: другая роль - другой расчёт.
+    expect(
+      layoutRelationMap(
+        characters('x').map((c) => (c.key === 'b' ? { ...c, role: 'main' as const } : c)),
+        pairs()
+      )
+    ).not.toBe(first);
     // Другая карта - другой расчёт.
     expect(
       layoutRelationMap(characters('x'), [
