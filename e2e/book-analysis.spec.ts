@@ -3,6 +3,7 @@ import { RELATION_MAP_MAX_NODES } from '@/lib/book-analysis/relation-map';
 import { getDictionary } from '@/lib/i18n/dictionaries';
 import { SUPPORTED_LANGS, type SupportedLang } from '@/lib/i18n/lang';
 import { layoutMaxWidthMd } from './layoutTokens';
+import { countOverlaps } from './relationMapGeometry';
 
 /**
  * Приёмка раздела «Разбор и анализ» в настоящем браузере (`F03-4`, `product.md` §24). Идёт против
@@ -301,24 +302,20 @@ test.describe('Book analysis: version without chapters (F03-4, §24 п.5)', () =
  */
 async function measureRelationMap(svg: Locator) {
   await svg.page().evaluate(() => document.fonts.ready);
-  return svg.evaluate((el) => {
-    const boxes = [...el.querySelectorAll<SVGGraphicsElement>('circle, text[class*="Name"]')].map(
-      (node) => node.getBBox()
-    );
-    const pairs = boxes.flatMap((a, i) =>
-      boxes
-        .slice(i + 1)
-        .filter(
-          (b) =>
-            a.x < b.x + b.width &&
-            b.x < a.x + a.width &&
-            a.y < b.y + b.height &&
-            b.y < a.y + a.height
-        )
+  const { figures, numbers, outside } = await svg.evaluate((el) => {
+    // Правило наездов - `relationMapGeometry.ts`, здесь только снимаем фигуры (T255).
+    const figures = [...el.querySelectorAll<SVGGraphicsElement>('circle, text[class*="Name"]')].map(
+      (node) => {
+        if (node instanceof SVGCircleElement) {
+          const [cx, cy, r] = [node.cx, node.cy, node.r].map((v) => v.baseVal.value);
+          return { kind: 'circle' as const, cx, cy, r };
+        }
+        const { x, y, width, height } = node.getBBox();
+        return { kind: 'box' as const, x, y, width, height };
+      }
     );
     return {
-      overlaps: pairs.length,
-      shapes: boxes.length,
+      figures,
       numbers: [...el.querySelectorAll('text[class*="Number"]')].map((t) => t.textContent),
       // Цифра в своём кружке: по ширине не выходит за его края, середина её рамки - не дальше
       // половины радиуса от центра. Высоту рамки не сравниваем с радиусом: она берётся из метрик
@@ -336,6 +333,7 @@ async function measureRelationMap(svg: Locator) {
       }).length,
     };
   });
+  return { overlaps: countOverlaps(figures), shapes: figures.length, numbers, outside };
 }
 
 test.describe('Book analysis: wide screen (F03-4, §24 п.6, контроль)', () => {
