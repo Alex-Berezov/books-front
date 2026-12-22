@@ -377,7 +377,7 @@ jobs:
                         fr/analysis-acceptance-full/1 pt/analysis-acceptance-full/1 ru/analysis-acceptance-full/1 \
                         en/analysis-acceptance-minimal/1 en/analysis-acceptance-no-core/0 ru/analysis-acceptance-no-core/0 \
                         en/analysis-acceptance-two-langs/1 fr/analysis-acceptance-two-langs/1 es/analysis-acceptance-two-langs/0 \
-                        en/analysis-acceptance-no-chapters/1; do
+                        en/analysis-acceptance-no-chapters/1 en/analysis-acceptance-dense-map/1; do
             lang=${triple%%/*}; rest=${triple#*/}; slug=${rest%%/*}; want=${rest#*/}
             if ! curl -fsS "http://127.0.0.1:5000/api/${lang}/books/${slug}/overview" -o "$RUNNER_TEMP/analysis-book.json" \
               || ! jq -e --arg lang "$lang" --argjson want "$want" \

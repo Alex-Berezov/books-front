@@ -1,4 +1,5 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
+import { RELATION_MAP_MAX_NODES } from '@/lib/book-analysis/relation-map';
 import { getDictionary } from '@/lib/i18n/dictionaries';
 import { SUPPORTED_LANGS, type SupportedLang } from '@/lib/i18n/lang';
 import { layoutMaxWidthMd } from './layoutTokens';
@@ -12,7 +13,8 @@ import { layoutMaxWidthMd } from './layoutTokens';
  * - `analysis-acceptance-minimal` - только ядро (`en`);
  * - `analysis-acceptance-no-core` - анализ без ядра на `en` и `ru`, у обеих версий есть пересказ;
  * - `analysis-acceptance-two-langs` - версии `en`, `es`, `fr`, анализ только на `en` и `fr`;
- * - `analysis-acceptance-no-chapters` - версия без глав, в анализе ссылки на главы.
+ * - `analysis-acceptance-no-chapters` - версия без глав, в анализе ссылки на главы;
+ * - `analysis-acceptance-dense-map` - только `en`, двенадцать героев (4 + 8) с длинными именами и 28 линиями.
  *
  * ⚠️ Слаги и тексты живут в сиде бэкенда и в пробе `ci.yml` («The seeded data actually arrived»).
  * Переименуешь там - поправь здесь. Претензии правообладателя в e2e не идут (решение арбитра,
@@ -28,6 +30,7 @@ const SLUG = {
   noCore: 'analysis-acceptance-no-core',
   twoLangs: 'analysis-acceptance-two-langs',
   noChapters: 'analysis-acceptance-no-chapters',
+  denseMap: 'analysis-acceptance-dense-map',
 } as const;
 
 /** Первая цитата анализа - дословно первая глава книги приёмки (`seed-analyses.ts`, `quotes[0]`). */
@@ -117,6 +120,7 @@ const OPENED: ReadonlyArray<readonly [SupportedLang, string, 0 | 1]> = [
   ['fr', SLUG.twoLangs, 1],
   ['es', SLUG.twoLangs, 0],
   ['en', SLUG.noChapters, 1],
+  ['en', SLUG.denseMap, 1],
 ];
 
 test.describe('Book analysis: every opened pair (F03-4, §24)', () => {
@@ -291,6 +295,49 @@ test.describe('Book analysis: version without chapters (F03-4, §24 п.5)', () =
   });
 });
 
+/**
+ * Замер карты отношений в настоящем шрифте: наезды имён и кружков, цифры вне своих кружков
+ * (T250, T255). Сначала ждём шрифт страницы: рамки запасного шрифта мерили бы не то, что видит читатель.
+ */
+async function measureRelationMap(svg: Locator) {
+  await svg.page().evaluate(() => document.fonts.ready);
+  return svg.evaluate((el) => {
+    const boxes = [...el.querySelectorAll<SVGGraphicsElement>('circle, text[class*="Name"]')].map(
+      (node) => node.getBBox()
+    );
+    const pairs = boxes.flatMap((a, i) =>
+      boxes
+        .slice(i + 1)
+        .filter(
+          (b) =>
+            a.x < b.x + b.width &&
+            b.x < a.x + a.width &&
+            a.y < b.y + b.height &&
+            b.y < a.y + a.height
+        )
+    );
+    return {
+      overlaps: pairs.length,
+      shapes: boxes.length,
+      numbers: [...el.querySelectorAll('text[class*="Number"]')].map((t) => t.textContent),
+      // Цифра в своём кружке: по ширине не выходит за его края, середина её рамки - не дальше
+      // половины радиуса от центра. Высоту рамки не сравниваем с радиусом: она берётся из метрик
+      // шрифта (ascent и descent), а не из самих цифр, и зависит от шрифта машины.
+      outside: [...el.querySelectorAll<SVGTextElement>('text[class*="Number"]')].filter((t) => {
+        const circle = t.parentElement?.querySelector('circle');
+        if (!circle) return true;
+        const { x, y, width, height } = t.getBBox();
+        const [cx, cy, r] = [circle.cx, circle.cy, circle.r].map((v) => v.baseVal.value);
+        return (
+          x < cx - r ||
+          x + width > cx + r ||
+          Math.hypot(x + width / 2 - cx, y + height / 2 - cy) > r / 2
+        );
+      }).length,
+    };
+  });
+}
+
 test.describe('Book analysis: wide screen (F03-4, §24 п.6, контроль)', () => {
   test('the relationship map is drawn as a diagram', async ({ page }) => {
     await page.goto(analysisUrl('en', SLUG.full));
@@ -304,41 +351,7 @@ test.describe('Book analysis: wide screen (F03-4, §24 п.6, контроль)',
     await page.goto(analysisUrl('en', SLUG.full));
     const svg = page.locator('figure svg[aria-label]');
     await expect(svg).toBeVisible();
-    const { overlaps, shapes, numbers, outside } = await svg.evaluate((el) => {
-      const boxes = [...el.querySelectorAll<SVGGraphicsElement>('circle, text[class*="Name"]')].map(
-        (node) => node.getBBox()
-      );
-      const pairs = boxes.flatMap((a, i) =>
-        boxes
-          .slice(i + 1)
-          .filter(
-            (b) =>
-              a.x < b.x + b.width &&
-              b.x < a.x + a.width &&
-              a.y < b.y + b.height &&
-              b.y < a.y + a.height
-          )
-      );
-      return {
-        overlaps: pairs.length,
-        shapes: boxes.length,
-        numbers: [...el.querySelectorAll('text[class*="Number"]')].map((t) => t.textContent),
-        // Цифра в своём кружке: по ширине не выходит за его края, середина её рамки - не дальше
-        // половины радиуса от центра. Высоту рамки не сравниваем с радиусом: она берётся из метрик
-        // шрифта (ascent и descent), а не из самих цифр, и зависит от шрифта машины.
-        outside: [...el.querySelectorAll<SVGTextElement>('text[class*="Number"]')].filter((t) => {
-          const circle = t.parentElement?.querySelector('circle');
-          if (!circle) return true;
-          const { x, y, width, height } = t.getBBox();
-          const [cx, cy, r] = [circle.cx, circle.cy, circle.r].map((v) => v.baseVal.value);
-          return (
-            x < cx - r ||
-            x + width > cx + r ||
-            Math.hypot(x + width / 2 - cx, y + height / 2 - cy) > r / 2
-          );
-        }).length,
-      };
-    });
+    const { overlaps, shapes, numbers, outside } = await measureRelationMap(svg);
     expect(numbers.length).toBeGreaterThanOrEqual(2);
     expect(shapes).toBeGreaterThan(numbers.length);
     expect(overlaps).toBe(0);
@@ -348,6 +361,22 @@ test.describe('Book analysis: wide screen (F03-4, §24 п.6, контроль)',
     const listed = await items.evaluateAll((all) => all.map((li) => li.getAttribute('value')));
     expect([...new Set(listed)]).toEqual(numbers);
     await expect(items.first()).toHaveCSS('list-style-type', 'decimal');
+  });
+
+  // T255: плотная карта (предел узлов, длинные имена, 28 линий - `product.md` §10) - те же замеры.
+  test('the dense relationship map has no overlaps and keeps numbers inside circles', async ({
+    page,
+  }) => {
+    await page.goto(analysisUrl('en', SLUG.denseMap));
+    const svg = page.locator('figure svg[aria-label]');
+    await expect(svg).toBeVisible();
+    const { overlaps, shapes, numbers, outside } = await measureRelationMap(svg);
+    // 28 линий сида (`seed-analyses.ts`, `denseCharacters`); фигуры - кружок номера на линию,
+    // кружок и имя на героя: так видно, что на карту попали все герои предела, а не часть.
+    expect(numbers).toHaveLength(28);
+    expect(shapes).toBe(numbers.length + 2 * RELATION_MAP_MAX_NODES);
+    expect(overlaps).toBe(0);
+    expect(outside).toBe(0);
   });
 
   // T249: правой колонки у анализа нет - контент шириной с контейнер, схема не шире 800px.
