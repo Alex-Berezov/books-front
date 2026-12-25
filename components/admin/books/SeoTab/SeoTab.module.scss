@@ -69,13 +69,10 @@
   font-size: $font-size-sm;
 }
 
-/* «Not used in text» (F09-6): a checkbox next to the selects. */
-.check {
-  display: flex;
-  align-items: center;
-  gap: $spacing-xs;
-  font-size: $font-size-sm;
-  color: $color-text-primary;
+// Общий `Checkbox` держит нижний отступ; в строке таблицы и в ряду фильтров он сдвигал бы вёрстку.
+// Двойной класс - чтобы отступ снялся независимо от порядка подключения таблиц стилей.
+.check.check {
+  margin-bottom: 0;
 }
 
 .tableWrap {

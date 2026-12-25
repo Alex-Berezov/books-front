@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { NativeSelect, TextArea } from '@/components/admin/common/NativeFields';
+import { NativeSelect, NativeTextArea } from '@/components/admin/common/NativeFields';
 
 /**
  * Общий вид нативных полей админки (T228): свой класс вызывающего добавляется к базовому,
@@ -28,8 +28,8 @@ describe('NativeFields', () => {
     expect(select.className).not.toContain('undefined');
   });
 
-  it('TextArea: базовый класс сохраняется рядом с классом вызывающего', () => {
-    render(<TextArea aria-label="Answer" className="extra" maxLength={10} disabled />);
+  it('NativeTextArea: базовый класс сохраняется рядом с классом вызывающего', () => {
+    render(<NativeTextArea aria-label="Answer" className="extra" maxLength={10} disabled />);
     const area = screen.getByLabelText('Answer') as HTMLTextAreaElement;
     expect(area.tagName).toBe('TEXTAREA');
     expect(area.classList.contains('extra')).toBe(true);

@@ -1,7 +1,8 @@
 'use client';
 
 import type { FC } from 'react';
-import { TextArea } from '@/components/admin/common/NativeFields';
+import { NativeTextArea } from '@/components/admin/common/NativeFields';
+import { Checkbox } from '@/components/common/Checkbox';
 import { Input } from '@/components/common/Input';
 import { FAQ_ANSWER_MAX_LENGTH, FAQ_QUESTION_MAX_LENGTH } from '@/lib/constants/faq';
 import type { FaqDraft, FaqKeyword } from './SeoTab.types';
@@ -48,14 +49,15 @@ export const FaqFields: FC<FaqFieldsProps> = ({
       return <span className={styles.hint}>The section has no keywords.</span>;
     }
     return keywords.map((keyword) => (
-      <label key={keyword.id} className={styles.check}>
-        <input
-          type="checkbox"
-          checked={value.keywordIds.includes(keyword.id)}
-          onChange={(e) => toggleKeyword(keyword.id, e.target.checked)}
-        />
-        {keyword.phrase}
-      </label>
+      <Checkbox
+        key={keyword.id}
+        size="sm"
+        className={styles.check}
+        disabled={disabled}
+        checked={value.keywordIds.includes(keyword.id)}
+        onChange={(e) => toggleKeyword(keyword.id, e.target.checked)}
+        label={keyword.phrase}
+      />
     ));
   };
 
@@ -74,7 +76,7 @@ export const FaqFields: FC<FaqFieldsProps> = ({
       </label>
       <label className={styles.field} htmlFor={`${idPrefix}-answer`}>
         <span className={styles.label}>Answer (plain text, 1–4 sentences)</span>
-        <TextArea
+        <NativeTextArea
           id={`${idPrefix}-answer`}
           rows={3}
           value={value.answer}
@@ -83,15 +85,14 @@ export const FaqFields: FC<FaqFieldsProps> = ({
           onChange={(e) => onChange({ ...value, answer: e.target.value })}
         />
       </label>
-      <label className={styles.check}>
-        <input
-          type="checkbox"
-          checked={value.isSpoiler}
-          disabled={disabled}
-          onChange={(e) => onChange({ ...value, isSpoiler: e.target.checked })}
-        />
-        Spoiler: shown folded on the site
-      </label>
+      <Checkbox
+        size="sm"
+        className={styles.check}
+        checked={value.isSpoiler}
+        disabled={disabled}
+        onChange={(e) => onChange({ ...value, isSpoiler: e.target.checked })}
+        label="Spoiler: shown folded on the site"
+      />
       <fieldset className={panel.keywords} disabled={disabled}>
         <legend className={`${styles.label} ${panel.keywordsLegend}`}>
           Keywords it covers ({FAQ_SECTION_TITLE})

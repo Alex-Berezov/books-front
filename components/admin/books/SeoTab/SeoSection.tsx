@@ -4,6 +4,7 @@ import type { FC } from 'react';
 import { memo } from 'react';
 import { seoMainMissingText, seoMainUsedText } from '@/components/admin/books/ContentDraft';
 import { Button } from '@/components/admin/common/Button';
+import { Checkbox } from '@/components/common/Checkbox';
 import type { SeoSectionUsage } from './seoCore.utils';
 import type { SeoRowAction } from './SeoTab.types';
 import type {
@@ -72,11 +73,12 @@ const SeoRow = memo(function SeoRow({
   return (
     <tr data-testid={`seo-row-${k.id}`}>
       <td>
-        <input
-          type="checkbox"
+        <Checkbox
+          size="sm"
+          className={styles.check}
           checked={checked}
           onChange={() => onToggle(k.id)}
-          aria-label={`Select ${k.phrase}`}
+          ariaLabel={`Select ${k.phrase}`}
         />
       </td>
       <td>
@@ -192,11 +194,12 @@ export const SeoSection: FC<SeoSectionProps> = ({
             <thead>
               <tr>
                 <th>
-                  <input
-                    type="checkbox"
+                  <Checkbox
+                    size="sm"
+                    className={styles.check}
                     checked={allOn}
                     onChange={(e) => onToggleAll(keywords, e.target.checked)}
-                    aria-label={`Select all: ${label}`}
+                    ariaLabel={`Select all: ${label}`}
                   />
                 </th>
                 <th>Phrase</th>

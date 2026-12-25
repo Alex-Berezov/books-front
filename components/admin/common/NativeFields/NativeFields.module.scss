@@ -1,18 +1,40 @@
 @import '@/styles/tokens.scss';
 
 /**
- * Общий вид нативных полей админки: тот же `.input`, что был в `SeoTab.module.scss`.
+ * Общий вид нативных полей админки: тот же, что у `components/common/Input` размера `sm`,
+ * чтобы поле и список в одной строке вкладки «SEO» не отличались шрифтом, фоном и кольцом фокуса.
  */
 .input {
   padding: $spacing-xs $spacing-sm;
   border: $border-width-base solid $color-border-base;
   border-radius: $border-radius-base;
   font-size: $font-size-sm;
-  font-family: $font-family-base;
+  font-family: inherit;
+  color: $color-text-primary;
+  background-color: $color-background-primary;
+  box-sizing: border-box;
+  outline: none;
+  transition:
+    border-color $transition-fast,
+    box-shadow $transition-fast;
+
+  &::placeholder {
+    color: $color-text-tertiary;
+  }
+
+  &:disabled {
+    background-color: $color-background-secondary;
+    color: $color-text-disabled;
+    cursor: not-allowed;
+  }
+
+  &:hover:not(:disabled) {
+    border-color: $color-primary;
+  }
 
   &:focus {
-    outline: none;
     border-color: $color-primary;
-    box-shadow: $shadow-focus;
+    // Кольцо `common/Input` (там оно задано литералом, не токеном).
+    box-shadow: 0 0 0 2px rgba(0, 102, 255, 0.2);
   }
 }

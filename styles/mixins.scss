@@ -262,3 +262,18 @@
     color: var(--public-primary-hover);
   }
 }
+
+// Нативное поле формы вкладок версии книги (World, Summary, Analysis): один вид вместо трёх копий.
+@mixin admin-tab-field {
+  padding: $spacing-sm;
+  border: $border-width-base solid $color-border-base;
+  border-radius: $border-radius-base;
+  font-size: $font-size-base;
+  font-family: $font-family-base;
+
+  &:focus {
+    outline: none;
+    border-color: $color-primary;
+    box-shadow: $shadow-focus;
+  }
+}

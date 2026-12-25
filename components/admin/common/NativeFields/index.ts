@@ -2,5 +2,5 @@
  * Native field exports
  */
 
-export { NativeSelect, TextArea } from './NativeFields';
-export type { NativeSelectProps, TextAreaProps } from './NativeFields.types';
+export { NativeSelect, NativeTextArea } from './NativeFields';
+export type { NativeSelectProps, NativeTextAreaProps } from './NativeFields.types';

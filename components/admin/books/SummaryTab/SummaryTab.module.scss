@@ -1,4 +1,5 @@
 @import '@/styles/tokens';
+@import '@/styles/mixins.scss';
 
 /**
  * Styles for SummaryTab
@@ -151,17 +152,7 @@
 
 .input,
 .inputNumber {
-  padding: $spacing-sm;
-  border: 1px solid $color-border-base;
-  border-radius: $border-radius-base;
-  font-size: $font-size-base;
-  font-family: $font-family-base;
-
-  &:focus {
-    outline: none;
-    border-color: $color-primary;
-    box-shadow: $shadow-focus;
-  }
+  @include admin-tab-field;
 }
 
 .inputNumber {

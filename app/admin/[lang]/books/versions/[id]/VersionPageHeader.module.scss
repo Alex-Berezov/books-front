@@ -1,4 +1,4 @@
-@import '@/styles/tokens';
+@import '@/styles/tokens.scss';
 
 /**
  * Styles for the header of the book version edit page
@@ -47,7 +47,7 @@
   align-items: center;
   justify-content: center;
   padding: 0;
-  margin-top: 6px; // Align with title
+  margin-top: $spacing-xs; // Align with title
   background: transparent;
   border: none;
   color: $color-text-secondary;

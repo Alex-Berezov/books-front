@@ -1,5 +1,5 @@
 import type { FC } from 'react';
-import type { NativeSelectProps, TextAreaProps } from './NativeFields.types';
+import type { NativeSelectProps, NativeTextAreaProps } from './NativeFields.types';
 import styles from './NativeFields.module.scss';
 
 const withBase = (className?: string): string =>
@@ -15,6 +15,6 @@ export const NativeSelect: FC<NativeSelectProps> = ({ className, ...rest }) => (
 );
 
 /** Нативный `<textarea>` админки с общим видом полей (у `common/Input` многострочного нет). */
-export const TextArea: FC<TextAreaProps> = ({ className, ...rest }) => (
+export const NativeTextArea: FC<NativeTextAreaProps> = ({ className, ...rest }) => (
   <textarea {...rest} className={withBase(className)} />
 );

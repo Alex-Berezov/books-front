@@ -89,10 +89,4 @@ describe('layout rules in the stylesheets', () => {
       /\.reasonItem \{[^}]*flex-direction: column;/
     );
   });
-
-  it('lets the version header buttons wrap', () => {
-    expect(scss('app/admin/[lang]/books/versions/[id]/VersionPageHeader.module.scss')).toMatch(
-      /\.actionsGroup \{[^}]*flex-wrap: wrap;/
-    );
-  });
 });

@@ -3,6 +3,7 @@
 import type { FC } from 'react';
 import { Button } from '@/components/admin/common/Button';
 import { NativeSelect } from '@/components/admin/common/NativeFields';
+import { Checkbox } from '@/components/common/Checkbox';
 import type { SeoTargetFilter, SeoTierFilter } from './seoCore.utils';
 import type { useSeoTab } from './useSeoTab';
 import type { SeoCore } from '@/types/api-schema';
@@ -74,14 +75,13 @@ export const SeoCoreBody: FC<SeoCoreBodyProps> = ({ tab, data, isAdmin, versionI
           <option value="none">no group</option>
         </NativeSelect>
       </label>
-      <label className={styles.check}>
-        <input
-          type="checkbox"
-          checked={tab.filters.unused}
-          onChange={(e) => tab.setFilters({ ...tab.filters, unused: e.target.checked })}
-        />
-        Not used in text
-      </label>
+      <Checkbox
+        size="sm"
+        className={styles.check}
+        checked={tab.filters.unused}
+        onChange={(e) => tab.setFilters({ ...tab.filters, unused: e.target.checked })}
+        label="Not used in text"
+      />
     </div>
 
     <SeoAddForm versionId={versionId} busy={tab.busy} onAdd={tab.addKeyword} />

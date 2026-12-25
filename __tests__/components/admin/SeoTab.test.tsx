@@ -529,6 +529,25 @@ describe('SeoTab', () => {
     });
   });
 
+  it('selects every row of a section with its "Select all" checkbox', async () => {
+    render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
+    const all = screen.getAllByLabelText(/^Select all: /);
+    // Второй раздел - `summary` с двумя строками (k1, k2).
+    const summaryAll = all[1] as HTMLInputElement;
+    fireEvent.click(summaryAll);
+    expect(await screen.findByTestId('seo-bulk-bar')).toBeInTheDocument();
+    expect(summaryAll.checked).toBe(true);
+    expect((screen.getByLabelText('Select tolstoy') as HTMLInputElement).checked).toBe(true);
+    expect(
+      (screen.getByLabelText('Select war and peace summary') as HTMLInputElement).checked
+    ).toBe(true);
+    expect((screen.getByLabelText('Select war and peace') as HTMLInputElement).checked).toBe(false);
+    // Повторный клик снимает обе строки и панель.
+    fireEvent.click(summaryAll);
+    expect((screen.getByLabelText('Select tolstoy') as HTMLInputElement).checked).toBe(false);
+    expect(screen.queryByTestId('seo-bulk-bar')).toBeNull();
+  });
+
   it('drops rows hidden by a filter from the selection: a bulk action touches only what is seen', async () => {
     render(<SeoTab versionId="v1" isEditor isAdmin={false} lang="en" />);
     fireEvent.click(screen.getByLabelText('Select tolstoy'));
