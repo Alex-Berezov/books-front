@@ -54,4 +54,9 @@ export interface BookFormProps {
   holdReads?: boolean;
   /** Идёт импорт JSON: снимок записи не нужен. */
   importing?: boolean;
+  /**
+   * Версия из ответа перечитывания после записи или импорта. Пока `initialData` ещё не она,
+   * снимки записи и флаг импорта живут: версия придёт позже (`T242`).
+   */
+  settledVersion?: BookVersionDetail;
 }

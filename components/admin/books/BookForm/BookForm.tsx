@@ -38,6 +38,7 @@ export const BookForm: FC<BookFormProps> = (props) => {
     onPrefillCleared,
     holdReads,
     importing,
+    settledVersion,
   } = props;
 
   // 🔴 Язык по умолчанию - первый свободный, а не язык админки.
@@ -71,6 +72,7 @@ export const BookForm: FC<BookFormProps> = (props) => {
     onPrefillCleared,
     holdReads,
     importing,
+    settledVersion,
   });
 
   const [issues, setIssues] = useState<FormFieldIssue[]>([]);

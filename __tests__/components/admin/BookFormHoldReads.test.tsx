@@ -64,10 +64,18 @@ const makeVersion = (patch: Partial<BookVersionDetail> = {}): BookVersionDetail 
   ...patch,
 });
 
+const seoOf = (patch: Partial<Omit<NonNullable<BookVersionDetail['seo']>, 'id'>>) => ({
+  id: 1,
+  createdAt: AT,
+  updatedAt: AT,
+  ...patch,
+});
+
 interface Props {
   initialData: BookVersionDetail;
   holdReads: boolean;
   importing?: boolean;
+  settledVersion?: BookVersionDetail;
   prefill?: BookFormPrefill | null;
 }
 
@@ -105,6 +113,38 @@ describe('форма версии: перечитывание во время з
     expect(result.current.getFieldState('author').isDirty).toBe(true);
     expect(result.current.getValues('title')).toBe('Sent title');
     expect(result.current.getValues('description')).toBe('<p>New</p>');
+  });
+
+  it('запись кончилась раньше, чем легла перечитанная версия: снимок доживает до неё (T242)', () => {
+    const v1 = makeVersion();
+    const { result, rerender } = setup(v1);
+
+    typeInto(result, 'title', 'Sent title');
+    saveStart(result);
+    typeInto(result, 'author', 'Typed after save');
+    const v2 = makeVersion({ title: 'Sent title (server)', description: '<p>New</p>' });
+    // Перечитывание вернуло v2, а форма пока видит прежнюю версию.
+    rerender({ initialData: v1, holdReads: true, settledVersion: v2 });
+    saveEnd(result, true);
+    rerender({ initialData: v1, holdReads: false, settledVersion: v2 });
+    rerender({ initialData: v2, holdReads: false, settledVersion: v2 });
+
+    expect(result.current.getValues('author')).toBe('Typed after save');
+    expect(result.current.getValues('title')).toBe('Sent title (server)');
+    expect(result.current.getFieldState('title').isDirty).toBe(false);
+  });
+
+  it('импорт кончился раньше, чем легла перечитанная версия: импорт побеждает набранное (T242)', () => {
+    const v1 = makeVersion();
+    const { result, rerender } = setup(v1);
+
+    typeInto(result, 'author', 'Typed');
+    rerender({ initialData: v1, holdReads: true, importing: true });
+    const imported = makeVersion({ author: 'Imported' });
+    rerender({ initialData: v1, holdReads: false, settledVersion: imported });
+    rerender({ initialData: imported, holdReads: false, settledVersion: imported });
+
+    expect(result.current.getValues('author')).toBe('Imported');
   });
 
   it('поле, которое редактор не менял после записи, берётся с сервера', () => {
@@ -148,7 +188,7 @@ describe('форма версии: перечитывание во время з
     const v1 = makeVersion();
     const { result, rerender } = setup(v1);
 
-    typeInto(result, 'author', 'Typed');
+    typeInto(result, 'title', 'Typed');
     saveStart(result);
     saveEnd(result, false);
     rerender({ initialData: v1, holdReads: false });
@@ -187,13 +227,185 @@ describe('форма версии: перечитывание во время з
     expect(result.current.getValues('author')).toBe('Imported');
   });
 
-  it('без записи перечитывание обновляет форму сразу, как раньше', () => {
+  it('без записи перечитывание обновляет форму сразу, а набранное остаётся (T242)', () => {
     const { result, rerender } = setup(makeVersion());
 
     typeInto(result, 'author', 'Typed');
+    rerender({
+      initialData: makeVersion({ author: 'Server', status: 'published', title: 'Server title' }),
+      holdReads: false,
+    });
+
+    expect(result.current.getValues('author')).toBe('Typed');
+    expect(result.current.getFieldState('author').isDirty).toBe(true);
+    expect(result.current.getValues('title')).toBe('Server title');
+  });
+
+  it('OG, заполненный синхронизацией, идёт за набранным источником и не расходится с ним (T242)', () => {
+    const { result, rerender } = setup(makeVersion());
+
+    typeInto(result, 'seoMetaTitle', 'Typed meta');
+    expect(result.current.getValues('seoOgTitle')).toBe('Typed meta');
+    rerender({
+      initialData: makeVersion({ status: 'published', seo: seoOf({ ogTitle: 'Server og' }) }),
+      holdReads: false,
+    });
+
+    expect(result.current.getValues('seoMetaTitle')).toBe('Typed meta');
+    expect(result.current.getValues('seoOgTitle')).toBe('Typed meta');
+  });
+
+  it.each([
+    ['seoMetaTitle', 'seoOgTitle'],
+    ['seoMetaDescription', 'seoOgDescription'],
+    ['coverImageUrl', 'seoOgImageUrl'],
+    ['coverAlt', 'seoOgImageAlt'],
+  ])('набран %s - %s идёт за ним, а не за сервером (T242)', (source, og) => {
+    const { result, rerender } = setup(makeVersion());
+
+    typeInto(result, source, 'typed value');
+    expect(result.current.getValues(og as keyof BookFormData)).toBe('typed value');
+    rerender({ initialData: makeVersion({ status: 'published' }), holdReads: false });
+
+    expect(result.current.getValues(og as keyof BookFormData)).toBe('typed value');
+  });
+
+  it('OG записан синхронизацией, а источник не набран: берётся с сервера (T242)', () => {
+    const { result, rerender } = setup(makeVersion());
+
+    typeInto(result, 'seoOgDescription', 'written by sync');
+    rerender({
+      initialData: makeVersion({ status: 'published', seo: seoOf({ ogDescription: 'Server og' }) }),
+      holdReads: false,
+    });
+
+    expect(result.current.getValues('seoOgDescription')).toBe('Server og');
+  });
+
+  it('OG, набранный руками, переживает перечитывание; нетронутый берётся с сервера (T242)', () => {
+    const { result, rerender } = setup(makeVersion());
+
+    // Живое поле ввода пишет с `shouldDirty`: так редактор отличается от синхронизации OG.
+    act(() => result.current.setValue('seoOgTitle', 'Own og', { shouldDirty: true }));
+    rerender({
+      initialData: makeVersion({
+        status: 'published',
+        seo: seoOf({ ogTitle: 'Server og', ogDescription: 'Server og description' }),
+      }),
+      holdReads: false,
+    });
+
+    expect(result.current.getValues('seoOgTitle')).toBe('Own og');
+    expect(result.current.getValues('seoOgDescription')).toBe('Server og description');
+  });
+
+  it('перечитывание не от записи не возвращает поле, которое редактор уже вернул к версии', () => {
+    const { result, rerender } = setup(makeVersion());
+
+    typeInto(result, 'author', 'Typed');
+    typeInto(result, 'author', 'Leo Tolstoy');
     rerender({ initialData: makeVersion({ author: 'Server' }), holdReads: false });
 
     expect(result.current.getValues('author')).toBe('Server');
+  });
+
+  it('форма смонтирована заново посреди записи: набранное после возврата переживает перечитывание (T242)', () => {
+    const v1 = makeVersion();
+    // Первый экземпляр отправил запись и ушёл вместе с вкладкой Overview.
+    const before = setup(v1);
+    typeInto(before.result, 'title', 'Sent title');
+    saveStart(before.result);
+    before.unmount();
+
+    // Новый экземпляр монтируется, пока запись ещё идёт: своих снимков у него нет.
+    const { result, rerender } = setup(v1, { holdReads: true });
+    expect(result.current.getValues('title')).toBe('War and Peace');
+
+    typeInto(result, 'author', 'Typed after return');
+    const saved = makeVersion({ description: '<p>New</p>' });
+    rerender({ initialData: saved, holdReads: false });
+
+    expect(result.current.getValues('author')).toBe('Typed after return');
+    expect(result.current.getValues('description')).toBe('<p>New</p>');
+  });
+
+  it('после конца импорта набранное снова переживает перечитывание (T242)', () => {
+    const v1 = makeVersion();
+    const { result, rerender } = setup(v1);
+
+    rerender({ initialData: v1, holdReads: true, importing: true });
+    const imported = makeVersion({ author: 'Imported' });
+    rerender({ initialData: imported, holdReads: false });
+    expect(result.current.getValues('author')).toBe('Imported');
+
+    typeInto(result, 'title', 'Typed after import');
+    rerender({
+      initialData: makeVersion({ author: 'Imported', status: 'published' }),
+      holdReads: false,
+    });
+
+    expect(result.current.getValues('title')).toBe('Typed after import');
+  });
+
+  it('импорт кончился без новой версии: флаг не застревает, позднее перечитывание набранное не стирает (T242)', () => {
+    const v1 = makeVersion();
+    const { result, rerender } = setup(v1);
+
+    typeInto(result, 'author', 'Typed');
+    rerender({ initialData: v1, holdReads: true, importing: true });
+    // Импорт кончился, перечитывание не принесло новой версии.
+    rerender({ initialData: v1, holdReads: false });
+    // Принятый предел: версия, пришедшая позже повтором запроса, набранное не стирает.
+    rerender({ initialData: makeVersion({ author: 'Imported' }), holdReads: false });
+
+    expect(result.current.getValues('author')).toBe('Typed');
+  });
+
+  it('страница сняла предложение меты, редактор набрал своё: своё остаётся (T242)', () => {
+    const prefill: BookFormPrefill = { seoMetaTitle: 'Model title' };
+    const { result, rerender } = setup(makeVersion(), { prefill });
+    typeInto(result, 'seoMetaTitle', 'Editor title');
+
+    rerender({ initialData: makeVersion({ updatedAt: 'later' }), holdReads: false, prefill: null });
+
+    expect(result.current.getValues('seoMetaTitle')).toBe('Editor title');
+  });
+
+  it('страница сняла предложение меты: его значение не возвращается как набранное (T242)', () => {
+    const prefill: BookFormPrefill = { seoMetaTitle: 'Model title' };
+    const { result, rerender } = setup(makeVersion(), { prefill });
+    expect(result.current.getValues('seoMetaTitle')).toBe('Model title');
+
+    rerender({
+      initialData: makeVersion({ updatedAt: 'later', status: 'published' }),
+      holdReads: false,
+      prefill: null,
+    });
+
+    expect(result.current.getValues('seoMetaTitle')).toBe('');
+  });
+
+  it('перечитана другая версия: набранное прежней в неё не переносится (T242)', () => {
+    const { result, rerender } = setup(makeVersion());
+
+    typeInto(result, 'author', 'Typed in EN');
+    rerender({
+      initialData: makeVersion({ id: 'v2', language: 'ru', author: 'Лев Толстой' }),
+      holdReads: false,
+    });
+
+    expect(result.current.getValues('author')).toBe('Лев Толстой');
+  });
+
+  it('импорт после набранного: версия после импорта побеждает и без записи (T242)', () => {
+    const v1 = makeVersion();
+    const { result, rerender } = setup(v1);
+
+    typeInto(result, 'author', 'Typed');
+    rerender({ initialData: v1, holdReads: true, importing: true });
+    rerender({ initialData: makeVersion({ author: 'Imported' }), holdReads: false });
+
+    expect(result.current.getValues('author')).toBe('Imported');
   });
 
   it('форма смонтирована во время перечитывания: предложение меты переживает его конец', () => {
@@ -247,8 +459,9 @@ describe('BookForm: «Update Version» держит набранное до от
     await act(async () => finish(false));
     expect(screen.getByDisplayValue('Sent, not saved')).toBeInTheDocument();
 
-    rerender(ui(makeVersion({ title: 'Changed by another admin' }), onSubmit));
+    rerender(ui(makeVersion({ author: 'Changed by another admin' }), onSubmit));
     expect(screen.getByDisplayValue('Changed by another admin')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Sent, not saved')).toBeInTheDocument();
   });
 });
 

@@ -36,3 +36,24 @@ export const typedSince = (now: Values, snapshots: readonly Values[]): (keyof Bo
     return snapshots.some((snapshot) => !sameValue(current, snapshot[key as keyof BookFormData]));
   }) as (keyof BookFormData)[];
 };
+
+/** Поля OG, которые форма заполняет сама из поля-источника (подписка `watch` в `useBookForm`). */
+export const OG_SOURCE = {
+  seoOgTitle: 'seoMetaTitle',
+  seoOgDescription: 'seoMetaDescription',
+  seoOgImageUrl: 'coverImageUrl',
+  seoOgImageAlt: 'coverAlt',
+} as const satisfies Partial<Record<keyof BookFormData, keyof BookFormData>>;
+
+/**
+ * Поле OG, записанное синхронизацией, само по себе не набрано: оно возвращается вслед за набранным
+ * источником (иначе обложка и OG-картинка разойдутся) или если редактор правил его руками (`dirty`).
+ */
+export const withOgFollowing = (
+  keys: readonly (keyof BookFormData)[],
+  isDirty: (key: keyof BookFormData) => boolean
+): (keyof BookFormData)[] =>
+  keys.filter((key) => {
+    const source = (OG_SOURCE as Partial<Record<keyof BookFormData, keyof BookFormData>>)[key];
+    return !source || keys.includes(source) || isDirty(key);
+  });

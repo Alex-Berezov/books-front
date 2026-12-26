@@ -17,6 +17,11 @@ interface VersionPageHeaderProps {
   formId: string;
   isAdmin: boolean;
   isSubmitting: boolean;
+  /**
+   * Запись, её перечитывание или импорт ещё идут: импорт сейчас снял бы снимок формы (`T242`).
+   * Шире `isSubmitting` - тот гаснет до конца перечитывания после записи.
+   */
+  importLocked: boolean;
   onImportClick: () => void;
 }
 
@@ -28,6 +33,7 @@ export const VersionPageHeader: FC<VersionPageHeaderProps> = ({
   formId,
   isAdmin,
   isSubmitting,
+  importLocked,
   onImportClick,
 }) => {
   const router = useRouter();
@@ -54,6 +60,7 @@ export const VersionPageHeader: FC<VersionPageHeaderProps> = ({
           <Button
             variant="secondary"
             leftIcon={<Download size={16} />}
+            disabled={importLocked}
             onClick={() => onImportClick()}
           >
             Import JSON

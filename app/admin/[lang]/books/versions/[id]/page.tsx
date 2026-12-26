@@ -58,6 +58,7 @@ const EditBookVersionPage: FC = () => {
     applySeoMetaProposal,
     isSubmitting,
     holdFormReads,
+    settledVersion,
     publishBlockedReason,
     handleSubmit,
     handlePublishSuccess,
@@ -115,6 +116,7 @@ const EditBookVersionPage: FC = () => {
         formId={FORM_ID}
         isAdmin={isAdmin}
         isSubmitting={isSubmitting}
+        importLocked={holdFormReads}
         onImportClick={() => setIsImportModalOpen(true)}
       />
 
@@ -137,6 +139,7 @@ const EditBookVersionPage: FC = () => {
                 initialData={version}
                 isSubmitting={isSubmitting}
                 holdReads={holdFormReads}
+                settledVersion={settledVersion}
                 importing={isImporting}
                 lang={lang}
                 onSubmit={handleSubmit}

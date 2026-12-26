@@ -49,6 +49,10 @@ vi.mock('@/api/hooks', () => ({
 // The edit page: its data hook and the heavy panels are stubbed, the header with
 // the Preview button is rendered for real.
 const editedVersion = { type: 'text', status: 'draft' };
+/** Удержание перечитывания формы страницей (`T242`): запись ответила, перечитывание идёт. */
+const pageHold = { holdFormReads: false, settledVersion: undefined as unknown };
+/** Пропсы, с которыми страница смонтировала форму. */
+const formProps: { settledVersion?: unknown } = {};
 /** `published`, с которым страница отдала вкладки Summary и Analysis (T196). */
 const tabPublished: Record<string, unknown> = {};
 /** Props, с которыми страница отдала вкладку SEO (проводка `seoContent`). */
@@ -79,6 +83,8 @@ vi.mock('@/app/admin/[lang]/books/versions/[id]/useBookVersionLogic', async () =
         activeTab,
         setActiveTab,
         isSubmitting: false,
+        holdFormReads: pageHold.holdFormReads,
+        settledVersion: pageHold.settledVersion,
         publishBlockedReason: null,
         handleSubmit: vi.fn(),
         handlePublishSuccess: vi.fn(),
@@ -106,7 +112,10 @@ vi.mock('@/components/admin/books', async () => {
     return null;
   };
   return {
-    BookForm: Stub,
+    BookForm: (props: { settledVersion?: unknown }) => {
+      formProps.settledVersion = props.settledVersion;
+      return null;
+    },
     BookVersionSwitcher: Stub,
     BookVersionTabs,
     CategoriesPanel: Stub,
@@ -441,6 +450,31 @@ describe('Предпросмотр текста черновика', () => {
 
     expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
     expect(screen.getByRole('status', { name: 'Loading' })).toBeInTheDocument();
+  });
+});
+
+describe('Import JSON на странице версии (T242)', () => {
+  afterEach(() => {
+    pageHold.holdFormReads = false;
+    pageHold.settledVersion = undefined;
+  });
+
+  it('страница передаёт форме версию из перечитывания: `settledVersion` (T242)', () => {
+    const settled = { id: 'v-settled' };
+    pageHold.settledVersion = settled;
+    render(<EditBookVersionPage />);
+    expect(formProps.settledVersion).toBe(settled);
+  });
+
+  it('запись ответила, а перечитывание идёт: импорт выключен до конца удержания формы', () => {
+    pageHold.holdFormReads = true;
+    render(<EditBookVersionPage />);
+    expect(screen.getByRole('button', { name: 'Import JSON' })).toBeDisabled();
+  });
+
+  it('удержания нет - импорт доступен', () => {
+    render(<EditBookVersionPage />);
+    expect(screen.getByRole('button', { name: 'Import JSON' })).toBeEnabled();
   });
 });
 

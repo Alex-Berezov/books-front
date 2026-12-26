@@ -42,12 +42,21 @@ export const useSaveSnapshots = (getValues: () => BookFormData, holdReads: boole
     if (inFlight.current === 0) setSaving(false);
   }, []);
 
-  /** Поля формы `typed`, которые надо вернуть поверх перечитанной версии `fresh`; снимки снимаются. */
+  /**
+   * Поля формы `typed`, которые надо вернуть поверх перечитанной версии `fresh`; снимки снимаются.
+   * Записи не было (категории, теги, публикация, форма смонтирована заново посреди записи):
+   * набранное - то, что отличается от версии `previous`, с которой форма открылась или легла
+   * в прошлый раз (`T242`).
+   */
   const takeTyped = useCallback(
-    (typed: BookFormData, fresh: BookFormData): (keyof BookFormData)[] => {
+    (
+      typed: BookFormData,
+      fresh: BookFormData,
+      previous: BookFormData | null
+    ): (keyof BookFormData)[] => {
       const taken = snapshots.current;
       snapshots.current = null;
-      if (!taken) return [];
+      if (!taken) return previous ? typedSince(typed, [previous]) : [];
       return taken.failed
         ? typedSince(typed, [fresh])
         : typedSince(typed, [taken.first, taken.last]);

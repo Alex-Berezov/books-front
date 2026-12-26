@@ -59,6 +59,8 @@ export const useBookVersionLogic = (versionId: string) => {
 
   // Load version data
   const { data: version, error, isLoading, isFetching, refetch } = useBookVersion(versionId);
+  /** Версия из ответа последнего перечитывания после записи или импорта: форма ждёт именно её (`T242`). */
+  const [settledVersion, setSettledVersion] = useState<typeof version>(undefined);
 
   // For audio versions, fetch chapters to validate publish-readiness.
   const isAudioVersion = version?.type === 'audio';
@@ -130,6 +132,7 @@ export const useBookVersionLogic = (versionId: string) => {
   const handleImportJson = async (jsonDataString: string) => {
     if (!version) return;
     setIsImporting(true);
+    setSettledVersion(undefined);
 
     try {
       const data = JSON.parse(jsonDataString);
@@ -216,7 +219,7 @@ export const useBookVersionLogic = (versionId: string) => {
       });
       // Импорт записал мету и описание сам: прежнее предложение меты больше не ложится в форму.
       setFormPrefill(null);
-      await refetch();
+      setSettledVersion((await refetch()).data);
     } catch (err) {
       console.error('Import error:', err);
       const message = err instanceof Error ? err.message : 'Failed to parse or save imported JSON';
@@ -234,20 +237,24 @@ export const useBookVersionLogic = (versionId: string) => {
     // Предложение, которое было в форме при отправке: «Use in form» нового хода, нажатая, пока
     // запись идёт, своё предложение не теряет (ревью круг 7).
     const submitted = formPrefill;
-    // Слаг принадлежит этой языковой версии и уходит в её же запрос (`slug` в
-    // `buildUpdateVersionRequest`). `Book.slug` общий на все языки, отсюда его не трогаем:
-    // иначе слаг, сгенерированный в одном языке, становился слагом всех остальных.
-    const seoData = buildVersionSeoPayload(formData);
-    const requestData = buildUpdateVersionRequest(formData);
-    // Слаг, которого редактор не менял, не отправляется. У версии без своего слага поле
-    // показывает адрес книги; записать его в версию значит упереться в чужую версию того же
-    // языка с тем же слагом и не сохранить даже правку описания.
-    if (version && formData.bookSlug === versionSlugOf(version)) {
-      delete requestData.slug;
-    }
+    setSettledVersion(undefined);
 
-    // Send update request
+    // Сборщики запроса внутри `try`: исключение в них - это `false`, а не обрыв формы (`T242`).
+    let built = false;
     try {
+      // Слаг принадлежит этой языковой версии и уходит в её же запрос (`slug` в
+      // `buildUpdateVersionRequest`). `Book.slug` общий на все языки, отсюда его не трогаем:
+      // иначе слаг, сгенерированный в одном языке, становился слагом всех остальных.
+      const seoData = buildVersionSeoPayload(formData);
+      const requestData = buildUpdateVersionRequest(formData);
+      // Слаг, которого редактор не менял, не отправляется. У версии без своего слага поле
+      // показывает адрес книги; записать его в версию значит упереться в чужую версию того же
+      // языка с тем же слагом и не сохранить даже правку описания.
+      if (version && formData.bookSlug === versionSlugOf(version)) {
+        delete requestData.slug;
+      }
+      built = true;
+
       await updateMutation.mutateAsync({
         versionId,
         data: requestData,
@@ -263,6 +270,7 @@ export const useBookVersionLogic = (versionId: string) => {
 
       // Force refetch to get fresh data from backend
       const refetchResult = await refetch();
+      setSettledVersion(refetchResult.data);
       // Предложение меты сохранено вместе с формой — дальше форма показывает сохранённое.
       setFormPrefill((prev) => (prev === submitted ? null : prev));
 
@@ -289,6 +297,11 @@ export const useBookVersionLogic = (versionId: string) => {
       return true;
     } catch (error) {
       console.error('❌ Error during submit:', error);
+      // Отказ мутации уже показан её `onError`; запрос, который не собрался, - нет.
+      if (!built) {
+        const message = error instanceof Error ? error.message : 'unknown error';
+        enqueueSnackbar(`Failed to prepare book version update: ${message}`, { variant: 'error' });
+      }
       // Форма оставляет набранное поверх перечитанной версии (`useSaveSnapshots`).
       return false;
     }
@@ -309,6 +322,7 @@ export const useBookVersionLogic = (versionId: string) => {
     applySeoMetaProposal,
     isSubmitting,
     holdFormReads,
+    settledVersion,
     publishBlockedReason,
     handleSubmit,
     handlePublishSuccess,

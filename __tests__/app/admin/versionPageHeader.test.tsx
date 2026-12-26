@@ -26,7 +26,12 @@ const makeVersion = (type: string): BookVersionDetail =>
     type,
   }) as unknown as BookVersionDetail;
 
-const renderHeader = (opts: { type?: string; isAdmin?: boolean }) =>
+const renderHeader = (opts: {
+  type?: string;
+  isAdmin?: boolean;
+  isSubmitting?: boolean;
+  importLocked?: boolean;
+}) =>
   render(
     <VersionPageHeader
       version={makeVersion(opts.type ?? 'text')}
@@ -34,7 +39,8 @@ const renderHeader = (opts: { type?: string; isAdmin?: boolean }) =>
       lang="en"
       formId="form-1"
       isAdmin={opts.isAdmin ?? false}
-      isSubmitting={false}
+      isSubmitting={opts.isSubmitting ?? false}
+      importLocked={opts.importLocked ?? false}
       onImportClick={vi.fn<() => void>()}
     />
   );
@@ -49,6 +55,17 @@ describe('VersionPageHeader: условные кнопки', () => {
     expect(has('Translation')).toBe(false);
     expect(has('Import JSON')).toBe(true);
     expect(has('Update Version')).toBe(true);
+  });
+
+  it('пока форма держит перечитывание, Import JSON выключен: импорт снял бы снимок (T242)', () => {
+    // Запись уже ответила (`isSubmitting` погас), а перечитывание версии ещё идёт.
+    renderHeader({ isSubmitting: false, importLocked: true });
+    expect(screen.getByRole('button', { name: 'Import JSON' })).toBeDisabled();
+  });
+
+  it('удержания нет - Import JSON доступен', () => {
+    renderHeader({ isSubmitting: false, importLocked: false });
+    expect(screen.getByRole('button', { name: 'Import JSON' })).toBeEnabled();
   });
 
   it('у версии не-текст Preview нет', () => {
