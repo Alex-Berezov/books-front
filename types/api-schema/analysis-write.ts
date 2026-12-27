@@ -90,7 +90,8 @@ export type AnalysisWriteRemarkCode =
   | 'EXTERNAL_CHECK'
   | 'SOURCE_UNREACHABLE'
   | 'SOURCE_UNRELATED'
-  | 'SOURCE_UNVERIFIED';
+  | 'SOURCE_UNVERIFIED'
+  | 'QUOTE_KEY_MISSING';
 
 /** Замечание к блоку или шагу: кодом или проверяющей моделью. */
 export interface AnalysisWriteRemark {
@@ -174,12 +175,7 @@ export interface AnalysisWriteStep {
  * `accepted`, `discarded` — решил редактор; `none` — не записан (`failedReason`).
  */
 export type AnalysisWriteItemOutcome =
-  | 'waiting'
-  | 'written'
-  | 'proposed'
-  | 'accepted'
-  | 'discarded'
-  | 'none';
+  'waiting' | 'written' | 'proposed' | 'accepted' | 'discarded' | 'none';
 
 export interface AnalysisWriteItem {
   /** Номер блока в ходе: путь `items/:index/*`. */
