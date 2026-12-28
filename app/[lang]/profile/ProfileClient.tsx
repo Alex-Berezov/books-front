@@ -131,6 +131,17 @@ export default function ProfileClient() {
     // или из одного знака, при каждой отправке запирало бы смену ника и аватара.
     const trimmedName = name.trim();
     const nameChanged = trimmedName !== (saved?.name ?? '').trim();
+    // Стёртое сохранённое значение ручка не снимает: пустое поле уходит как «не менять»
+    // (`T232`, решение арбитра `T232 | LEGACY-471 | ник`). Форма говорит об этом до запроса,
+    // а не сообщает об успехе при неизменном профиле.
+    if (nicknameChanged && !trimmedNickname) {
+      toast.error(t('profile.nicknameCannotBeCleared'));
+      return;
+    }
+    if (nameChanged && !trimmedName) {
+      toast.error(t('profile.nameCannotBeCleared'));
+      return;
+    }
 
     // Аватар уходит, только если он сменён загрузкой (`T94`, решение арбитра 03.10.2026): ручка
     // проверяет `avatarUrl` как абсолютный http(s), а адрес, сохранённый до этого правила,

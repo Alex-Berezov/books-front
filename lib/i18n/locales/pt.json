@@ -442,6 +442,8 @@
     "exploreCatalog": "Explorar catálogo",
     "invalidNickname": "O apelido deve conter apenas letras, números e sublinhados.",
     "nicknameLength": "O apelido deve ter de {min} a {max} caracteres.",
+    "nicknameCannotBeCleared": "O apelido não pode ser apagado depois de definido. Digite um novo.",
+    "nameCannotBeCleared": "O nome não pode ser apagado depois de definido. Digite um novo.",
     "unauthTitle": "Perfil Pessoal",
     "unauthText": "Faça login para gerenciar seu perfil, personalizar seu apelido único e visualizar suas avaliações.",
     "signIn": "Entrar",

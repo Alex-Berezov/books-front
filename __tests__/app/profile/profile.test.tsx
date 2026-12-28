@@ -108,6 +108,9 @@ vi.mock('@/lib/i18n/useTranslation', () => ({
         'profile.exploreCatalog': 'Explore Catalog',
         'profile.invalidNickname': 'Nickname must contain only letters, numbers and underscores.',
         'profile.nicknameLength': 'Nickname must be {min} to {max} characters long.',
+        'profile.nicknameCannotBeCleared':
+          'Nickname cannot be removed once set. Enter a new one instead.',
+        'profile.nameCannotBeCleared': 'Name cannot be removed once set. Enter a new one instead.',
         'profile.unauthTitle': 'Personal Profile',
         'profile.unauthText':
           'Sign in to manage your profile, customize your unique nickname, and view your reviews.',
@@ -861,8 +864,12 @@ describe('ProfilePage', () => {
     });
   });
 
-  // T222: очищенный ник не проверяется на длину и уходит как «не менять» (`undefined`), как до правки.
-  it('does not length-check a cleared nickname', async () => {
+  // T232 (решение арбитра `T232 | LEGACY-471 | ник`): стёртое сохранённое значение ручка не снимает,
+  // поэтому форма отбивает очистку сообщением до запроса, а не рапортует об успехе.
+  it.each([
+    ['Unique Nickname', 'Nickname cannot be removed once set. Enter a new one instead.'],
+    ['Full Name', 'Name cannot be removed once set. Enter a new one instead.'],
+  ])('refuses to clear a saved %s before the request', async (label, message) => {
     vi.mocked(useSession).mockReturnValue({
       data: { user: { email: 'john@example.com' } },
       status: 'authenticated',
@@ -885,12 +892,45 @@ describe('ProfilePage', () => {
     } as unknown as ReturnType<typeof useAuthHooks.useUpdateProfile>);
 
     render(<ProfilePage />);
-    fireEvent.change(screen.getByLabelText(/Unique Nickname/i), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText(new RegExp(label, 'i')), { target: { value: '  ' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save Changes/i }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+    expect(toast.error).toHaveBeenCalledWith(message);
+    expect(mutateAsyncMock).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  // T232: пустое поле у пустого сохранённого значения - не очистка: ни отказа, ни поля в запросе.
+  it('keeps an empty field that was empty without an error', async () => {
+    vi.mocked(useSession).mockReturnValue({
+      data: { user: { email: 'john@example.com' } },
+      status: 'authenticated',
+    } as unknown as ReturnType<typeof useSession>);
+    vi.mocked(useAuthHooks.useMe).mockReturnValue({
+      data: {
+        email: 'john@example.com',
+        name: 'John Doe',
+        nickname: null,
+        avatarUrl: '',
+        roles: ['USER'],
+      },
+      isLoading: false,
+    } as unknown as ReturnType<typeof useAuthHooks.useMe>);
+    vi.mocked(useAuthHooks.useUserActivities).mockReturnValue(activitiesQuery([activitiesPage()]));
+    const mutateAsyncMock = vi.fn().mockResolvedValue({});
+    vi.mocked(useAuthHooks.useUpdateProfile).mockReturnValue({
+      mutateAsync: mutateAsyncMock,
+      isPending: false,
+    } as unknown as ReturnType<typeof useAuthHooks.useUpdateProfile>);
+
+    render(<ProfilePage />);
+    fireEvent.change(screen.getByLabelText(/Full Name/i), { target: { value: 'John Updated' } });
     fireEvent.click(screen.getByRole('button', { name: /Save Changes/i }));
 
     await waitFor(() => expect(mutateAsyncMock).toHaveBeenCalledTimes(1));
     expect(mutateAsyncMock).toHaveBeenCalledWith({
-      name: undefined,
+      name: 'John Updated',
       nickname: undefined,
       avatarUrl: undefined,
     });
