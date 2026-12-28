@@ -98,6 +98,10 @@ export const useBookVersionLogic = (versionId: string) => {
     },
   });
 
+  const isSubmitting = updateMutation.isPending || seoMutation.isPending || isImporting;
+  // Пока идёт запись или перечитывание, перечитанная версия не ложится в форму (`T236`).
+  const holdFormReads = isSubmitting || isFetching;
+
   /**
    * Successful publish handler
    */
@@ -131,6 +135,11 @@ export const useBookVersionLogic = (versionId: string) => {
    */
   const handleImportJson = async (jsonDataString: string) => {
     if (!version) return;
+    // Кнопка выключена на время записи и перечитывания, но открытая раньше модалка - нет (`T242`).
+    // Отказ бросается: модалка остаётся открытой с вставленным JSON и показывает текст.
+    if (holdFormReads) {
+      throw new Error('Wait until the version is saved and reloaded, then import again');
+    }
     setIsImporting(true);
     setSettledVersion(undefined);
 
@@ -306,10 +315,6 @@ export const useBookVersionLogic = (versionId: string) => {
       return false;
     }
   };
-
-  const isSubmitting = updateMutation.isPending || seoMutation.isPending || isImporting;
-  // Пока идёт запись или перечитывание, перечитанная версия не ложится в форму (`T236`).
-  const holdFormReads = isSubmitting || isFetching;
 
   return {
     version,

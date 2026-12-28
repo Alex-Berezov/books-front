@@ -120,6 +120,29 @@ describe('страница версии: удержание перечитыва
     expect(result.current.settledVersion).toBe(reread);
   });
 
+  it.each([
+    ['идёт перечитывание версии', 'fetching'],
+    ['идёт запись версии', 'pending'],
+    ['идёт запись SEO', 'seoPending'],
+  ] as const)(
+    'импорт из модалки, пока %s, - отказ ошибкой без запросов: модалка держит JSON (T242)',
+    async (_case, flag) => {
+      mocks[flag] = true;
+      const { result } = renderHook(() => useBookVersionLogic('v1'), { wrapper });
+
+      await act(async () => {
+        await expect(result.current.handleImportJson('{}')).rejects.toThrow(
+          'Wait until the version is saved and reloaded, then import again'
+        );
+      });
+
+      expect(mocks.getBook).not.toHaveBeenCalled();
+      expect(mocks.refetch).not.toHaveBeenCalled();
+      expect(mocks.enqueueSnackbar).not.toHaveBeenCalled();
+      expect(result.current.isImporting).toBe(false);
+    }
+  );
+
   it('запись прошла - форме отдаётся версия из перечитывания, до него её нет (T242)', async () => {
     let finish: () => void = () => undefined;
     const reread = { ...version, title: 'Saved' } as BookVersionDetail;
