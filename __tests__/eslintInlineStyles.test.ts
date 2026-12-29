@@ -3,6 +3,7 @@ import { readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { ESLINT_GUARD_OVERRIDE } from './helpers/eslintGuardConfig';
 
 /**
  * 🔴 LEGACY-158. Запрет инлайн-стилей был объявлен в AGENTS.md и CODE_STYLE.md, а
@@ -81,6 +82,7 @@ interface EslintApi {
  */
 const eslint: EslintApi = new (createRequire(resolve(REPO_ROOT, 'package.json'))('eslint').ESLint)({
   cwd: REPO_ROOT,
+  overrideConfig: ESLINT_GUARD_OVERRIDE,
 });
 
 /**

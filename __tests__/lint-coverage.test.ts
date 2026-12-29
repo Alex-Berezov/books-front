@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { ESLINT_GUARD_OVERRIDE } from './helpers/eslintGuardConfig';
 
 /**
  * 🔴 LEGACY-151. `yarn lint` был `next lint`, а тот обходит только каталоги из
@@ -94,6 +95,7 @@ interface EslintApi {
  */
 const eslint: EslintApi = new (createRequire(resolve(REPO_ROOT, 'package.json'))('eslint').ESLint)({
   cwd: REPO_ROOT,
+  overrideConfig: ESLINT_GUARD_OVERRIDE,
 });
 
 describe('охват линта (LEGACY-151)', () => {

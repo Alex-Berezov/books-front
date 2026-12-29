@@ -2,6 +2,7 @@
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { ESLINT_GUARD_OVERRIDE } from './helpers/eslintGuardConfig';
 
 // 🔴 LEGACY-419: голый `JSON.stringify` в `dangerouslySetInnerHTML` пропускает `</script>` из текста админки.
 // Откат правила в `eslint.config.mjs` бесшумен — `yarn lint` остаётся зелёным, поэтому держит его этот сторож.
@@ -25,6 +26,7 @@ interface EslintApi {
 // `require`, а не `import`: `@types/eslint` в зависимостях нет (тот же приём — `eslintA11yRules.test.ts`).
 const eslint: EslintApi = new (createRequire(resolve(REPO_ROOT, 'package.json'))('eslint').ESLint)({
   cwd: REPO_ROOT,
+  overrideConfig: ESLINT_GUARD_OVERRIDE,
 });
 
 const restricted = async (code: string): Promise<LintMessage[]> => {
