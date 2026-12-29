@@ -794,6 +794,22 @@ test.describe('Book world: acceptance of the feature (F08-15, §19)', () => {
     await expect(page.locator('[data-world-key="lou-grey"]')).toHaveCount(0);
   });
 
+  test('T235 one Tab stop on the names of a chapter, the rest are reached by arrows', async ({
+    page,
+  }) => {
+    await page.goto(`/en/book/${SLUG.book}/read?chapter=1`);
+    await expect(page.locator('[data-world-key="anna-lark"]').first()).toBeAttached();
+    const names = page.locator('[data-world-key]');
+    await expect(page.locator('[data-world-key][tabindex="0"]')).toHaveCount(1);
+    // Сид главы 1: Anna стоит в двух абзацах - имён не меньше двух.
+    await expect.poll(() => names.count()).toBeGreaterThan(1);
+    await names.first().focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(names.nth(1)).toBeFocused();
+    await expect(names.nth(1)).toHaveAttribute('tabindex', '0');
+    await expect(names.first()).toHaveAttribute('tabindex', '-1');
+  });
+
   test('п.4 isIndexable=false: noindex, follow, out of the sitemap, still linked', async ({
     page,
     request,

@@ -110,6 +110,97 @@ describe('ReaderView: character names (F08-14)', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
+  it('arrows, Home and End move the only Tab stop between names; up/down keep scrolling (T235)', async () => {
+    const three: Chapter[] = [
+      {
+        id: 'c3',
+        number: 3,
+        title: 'Глава 3',
+        content: '<p>Анна вошла.</p><p>Анна села.</p><p>Анна ушла.</p>',
+      },
+    ];
+    const { container } = render(view({ chapters: three }));
+    await waitFor(() => expect(marksOf(container)).toHaveLength(3));
+    const [a, b, c] = [...marksOf(container)] as HTMLElement[];
+    const stops = () => [a, b, c].map((el) => el.getAttribute('tabindex'));
+    expect(stops()).toEqual(['0', '-1', '-1']);
+
+    expect(fireEvent.keyDown(a, { key: 'ArrowRight' })).toBe(false);
+    expect(document.activeElement).toBe(b);
+    expect(stops()).toEqual(['-1', '0', '-1']);
+    fireEvent.keyDown(b, { key: 'End' });
+    expect(document.activeElement).toBe(c);
+    expect(stops()).toEqual(['-1', '-1', '0']);
+    // На краях без круга: фокус на месте, Home/End страницу не уводят.
+    expect(fireEvent.keyDown(c, { key: 'ArrowRight' })).toBe(false);
+    expect(fireEvent.keyDown(c, { key: 'End' })).toBe(false);
+    expect(document.activeElement).toBe(c);
+    expect(stops()).toEqual(['-1', '-1', '0']);
+    fireEvent.keyDown(c, { key: 'Home' });
+    expect(document.activeElement).toBe(a);
+    expect(fireEvent.keyDown(a, { key: 'ArrowLeft' })).toBe(false);
+    expect(fireEvent.keyDown(a, { key: 'ArrowDown' })).toBe(true);
+    expect(fireEvent.keyDown(a, { key: 'ArrowUp' })).toBe(true);
+
+    // Модификаторы и клавиша не на имени - обычное поведение браузера.
+    for (const mod of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey']) {
+      expect(fireEvent.keyDown(a, { key: 'ArrowRight', [mod]: true })).toBe(true);
+    }
+    expect(
+      fireEvent.keyDown(container.querySelector('article p') as Element, { key: 'ArrowRight' })
+    ).toBe(true);
+    expect(stops()).toEqual(['0', '-1', '-1']);
+
+    fireEvent.keyDown(a, { key: 'ArrowRight' });
+    fireEvent.keyDown(b, { key: 'Enter' });
+    expect(screen.getByRole('dialog', { name: 'card anna 3' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'close' }));
+    expect(document.activeElement).toBe(b);
+    expect(stops()).toEqual(['-1', '0', '-1']);
+
+    // Настройка выкл/вкл - остановка снова у первого имени.
+    fireEvent.click(screen.getByRole('button', { name: 'Настройки чтения' }));
+    const toggle = screen.getByRole('checkbox', { name: 'Подчёркивать имена героев' });
+    fireEvent.click(toggle);
+    await waitFor(() => expect(marksOf(container)).toHaveLength(0));
+    fireEvent.click(toggle);
+    await waitFor(() => expect(marksOf(container)).toHaveLength(3));
+    expect([...marksOf(container)].map((el) => el.getAttribute('tabindex'))).toEqual([
+      '0',
+      '-1',
+      '-1',
+    ]);
+  });
+
+  it('a click on a name moves the only Tab stop to it; closing the card keeps it there (T235)', async () => {
+    const three: Chapter[] = [
+      {
+        id: 'c3',
+        number: 3,
+        title: 'Глава 3',
+        content: '<p>Анна вошла.</p><p>Анна села.</p><p>Анна ушла.</p>',
+      },
+    ];
+    const { container } = render(view({ chapters: three }));
+    await waitFor(() => expect(marksOf(container)).toHaveLength(3));
+    const names = [...marksOf(container)] as HTMLElement[];
+    const stops = () => names.map((el) => el.getAttribute('tabindex'));
+    expect(stops()).toEqual(['0', '-1', '-1']);
+    fireEvent.click(names[2]);
+    expect(stops()).toEqual(['-1', '-1', '0']);
+    fireEvent.click(screen.getByRole('button', { name: 'close' }));
+    expect(document.activeElement).toBe(names[2]);
+    expect(stops()).toEqual(['-1', '-1', '0']);
+  });
+
+  it('a single name keeps its stop and swallows Home/End (T235)', async () => {
+    const { container } = render(view());
+    await waitFor(() => expect(marksOf(container)).toHaveLength(1));
+    const name = marksOf(container)[0] as HTMLElement;
+    expect(fireEvent.keyDown(name, { key: 'Home' })).toBe(false);
+    expect(name.getAttribute('tabindex')).toBe('0');
+  });
+
   it('a double click or a selection ending on a name selects text, the card does not open', async () => {
     const { container } = render(view());
     await waitFor(() => expect(marksOf(container)).toHaveLength(1));

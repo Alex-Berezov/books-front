@@ -69,6 +69,19 @@ describe('markWorldNames: character names in the reader (F08-14)', () => {
     expect(mark.className).toBe('w');
   });
 
+  it('one Tab stop per chapter: the first name has 0, all others -1, again after a re-mark (T235)', () => {
+    const stops = (el: Element) =>
+      [...el.querySelectorAll('[data-world-key]')].map((mark) => mark.getAttribute('tabindex'));
+    const div = container('<p>Анна вошла.</p><p>Анна села.</p><p>Глаза Анны.</p>');
+    markNames(div);
+    expect(stops(div)).toEqual(['0', '-1', '-1']);
+    markNames(div);
+    expect(stops(div)).toEqual(['0', '-1', '-1']);
+    const plain = container('Анна вошла.\n\nАнна села.');
+    markNames(plain);
+    expect(stops(plain)).toEqual(['0', '-1']);
+  });
+
   it('only a character with a page: no page, a place - no mark', () => {
     const div = container('<p>Вронский уехал в Москва-сити, Анна осталась.</p>');
     markNames(div);

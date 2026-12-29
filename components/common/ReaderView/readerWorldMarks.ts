@@ -94,7 +94,9 @@ function replaceWithMarks(node: Text, segments: readonly LinkSegment[], classNam
     mark.className = className;
     mark.setAttribute(WORLD_KEY_ATTR, seg.key);
     mark.setAttribute('role', 'button');
-    mark.setAttribute('tabindex', '0');
+    // Одна остановка Tab на всю главу (roving tabindex, `T235`): `0` получает первое имя в конце
+    // `markWorldNames`, дальше по именам - стрелки (`useReaderWorld`).
+    mark.setAttribute('tabindex', '-1');
     mark.setAttribute('aria-haspopup', 'dialog');
     mark.textContent = seg.text;
     fragment.appendChild(mark);
@@ -130,5 +132,6 @@ export function markWorldNames(
       marked += replaceWithMarks(node, segments, className);
     }
   }
+  container.querySelector(`[${WORLD_KEY_ATTR}]`)?.setAttribute('tabindex', '0');
   return marked;
 }

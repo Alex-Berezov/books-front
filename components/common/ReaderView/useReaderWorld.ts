@@ -20,6 +20,36 @@ interface ReaderWorldChapter {
   number?: number;
 }
 
+const NAME_KEYS = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+
+const namesOf = (body: Element) => [...body.querySelectorAll<HTMLElement>(`[${WORLD_KEY_ATTR}]`)];
+
+/**
+ * Куда перейти с имени по клавише; `null` - не наша клавиша или не на имени;
+ * на краю - само имя (без круга).
+ */
+function moveTarget(body: Element, event: KeyboardEvent): HTMLElement | null {
+  if (!NAME_KEYS.includes(event.key)) return null;
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return null;
+  const target = event.target instanceof Element ? event.target : null;
+  const from = target?.closest<HTMLElement>(`[${WORLD_KEY_ATTR}]`);
+  if (!from) return null;
+  const all = namesOf(body);
+  const at = all.indexOf(from);
+  const to =
+    event.key === 'Home'
+      ? 0
+      : event.key === 'End'
+        ? all.length - 1
+        : at + (event.key === 'ArrowRight' ? 1 : -1);
+  return all[to] ?? from;
+}
+
+/** Остановка Tab - у одного имени главы: у остальных `-1`. */
+function moveStop(body: Element, to: HTMLElement) {
+  namesOf(body).forEach((el) => el.setAttribute('tabindex', el === to ? '0' : '-1'));
+}
+
 /**
  * Мир книги в читалке (`F08-14`, `product.md` §12а): подчёркивания имён героев в главе на экране,
  * настройка «включено» и карточка по нажатию на имя.
@@ -29,8 +59,8 @@ interface ReaderWorldChapter {
  * бюджет бандла читалки. Выключено, мира нет или глава сменилась - прежние подчёркивания снимаются,
  * HTML главы от сервера остаётся тем же. Без номера главы карточке не к чему считать «к главе N» -
  * подчёркиваний нет. Нажатие ловит один обработчик на контейнере главы, с клавиатуры - Enter и
- * пробел на имени (`span role=button`, в обходе Tab). Закрытие карточки возвращает фокус на имя,
- * а если его уже нет в тексте - на контейнер главы.
+ * пробел на имени (`span role=button`; в обходе Tab одно имя на главу, дальше стрелки, `T235`).
+ * Закрытие карточки возвращает фокус на имя, а если его уже нет в тексте - на контейнер главы.
  */
 export function useReaderWorld(
   bodyRef: RefObject<HTMLElement | null>,
@@ -73,6 +103,7 @@ export function useReaderWorld(
       const mark = target?.closest<HTMLElement>(`[${WORLD_KEY_ATTR}]`);
       const key = mark?.getAttribute(WORLD_KEY_ATTR);
       if (!mark || !key) return false;
+      moveStop(body, mark);
       setPick({ key, trigger: mark });
       return true;
     };
@@ -82,6 +113,15 @@ export function useReaderWorld(
       pickFrom(event);
     };
     const onKeyDown = (event: KeyboardEvent) => {
+      // Стрелки ←/→, Home и End - между именами (одна остановка Tab на главу, `T235`); ↑/↓ листают.
+      const move = moveTarget(body, event);
+      if (move) {
+        // Край (`move` - то же имя): фокус на месте, Home/End страницу не уводят, стрелка гасится.
+        moveStop(body, move);
+        move.focus();
+        event.preventDefault();
+        return;
+      }
       // Пробел на имени не листает главу: он открывает карточку, как у кнопки.
       if ((event.key === 'Enter' || event.key === ' ') && pickFrom(event)) event.preventDefault();
     };
