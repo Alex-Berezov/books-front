@@ -76,7 +76,7 @@ function allSourceFiles(directory: string): string[] {
 
 interface LintResult {
   errorCount: number;
-  messages: Array<{ ruleId: string | null; message: string }>;
+  messages: Array<{ ruleId: string | null; message: string; severity: number }>;
 }
 
 interface EslintApi {
@@ -325,7 +325,7 @@ describe('единственная точка входа проверок (LEGAC
  * набора правил: сверить снимком до и после и решить по `dependency-policy.md`, а не
  * переписать число.
  */
-describe('набор правил после перехода на ESLint 9 (T241а)', () => {
+describe('набор правил после перехода на ESLint 9 (T241а, числа T241б)', () => {
   it.each([
     ['middleware.ts', 103],
     ['next.config.js', 98],
@@ -381,5 +381,7 @@ describe('набор правил после перехода на ESLint 9 (T24
         m.ruleId === null && m.message.startsWith('Unused ') && m.message.includes(' directive')
     );
     expect(unused).toHaveLength(1);
+    // Уровень ошибки (2), а не предупреждения (1): `yarn lint` без `--max-warnings` предупреждения не красит.
+    expect(unused[0].severity).toBe(2);
   });
 });

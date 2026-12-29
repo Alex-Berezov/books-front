@@ -3,7 +3,7 @@
  * multipart flow (`uploadMediaMultipart`) + the `X-Upload-Token` auth
  * contract for `/uploads/direct`.
  *
- * XHR is stubbed via a class installed on `globalThis.XMLHttpRequest` —
+ * XHR is stubbed via the shared class from `__tests__/helpers/xhrStub.ts`, installed on `globalThis.XMLHttpRequest` —
  * jsdom's XHR cannot reach MSW's presigned URL and doesn't emit progress
  * events reliably.
  */

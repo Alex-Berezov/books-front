@@ -85,7 +85,7 @@ const staleVersions = (versions: string[], floors: Record<number, string>): stri
 const undeclaredVersions = (versions: string[], floors: Record<number, string>): string[] =>
   versions.filter((v) => floors[parse(v).core[0]] === undefined);
 
-/** Объявленные линии, которых в lock нет: граница устарела и должна уйти вместе с линией. */
+/** Объявленные линии, которых в lock нет: граница устарела и должна уйти вместе с линией (потребитель обновился - снять запись из FLOORS, а не оставлять про запас). */
 const missingLines = (versions: string[], floors: Record<number, string>): number[] => {
   const present = new Set(versions.map((v) => parse(v).core[0]));
   return Object.keys(floors)
