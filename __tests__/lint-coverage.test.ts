@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ESLINT_GUARD_OVERRIDE } from './helpers/eslintGuardConfig';
+import { ESLINT_GUARD_OVERRIDE, ESLINT_GUARD_OVERRIDE_UNTYPED } from './helpers/eslintGuardConfig';
 
 /**
  * 🔴 LEGACY-151. `yarn lint` был `next lint`, а тот обходит только каталоги из
@@ -76,12 +76,15 @@ function allSourceFiles(directory: string): string[] {
 
 interface LintResult {
   errorCount: number;
-  messages: Array<{ ruleId: string | null }>;
+  messages: Array<{ ruleId: string | null; message: string }>;
 }
 
 interface EslintApi {
   isPathIgnored(file: string): Promise<boolean>;
-  calculateConfigForFile(file: string): Promise<{ rules: Record<string, unknown> }>;
+  calculateConfigForFile(file: string): Promise<{
+    rules: Record<string, unknown>;
+    languageOptions: { parser: { meta: { name: string } } };
+  }>;
   lintText(
     text: string,
     options: { filePath: string; warnIgnored?: boolean }
@@ -96,6 +99,14 @@ interface EslintApi {
 const eslint: EslintApi = new (createRequire(resolve(REPO_ROOT, 'package.json'))('eslint').ESLint)({
   cwd: REPO_ROOT,
   overrideConfig: ESLINT_GUARD_OVERRIDE,
+});
+
+// Для `lintText` без типов: программа TypeScript строится заново на каждый вызов (T241б, см. хелпер).
+const eslintUntyped: EslintApi = new (createRequire(resolve(REPO_ROOT, 'package.json'))(
+  'eslint'
+).ESLint)({
+  cwd: REPO_ROOT,
+  overrideConfig: ESLINT_GUARD_OVERRIDE_UNTYPED,
 });
 
 describe('охват линта (LEGACY-151)', () => {
@@ -242,7 +253,7 @@ describe('строгость правил импорта (LEGACY-152)', () => {
    * проверка написана. Поэтому `ruleId: null` в ожиданиях запрещён явно.
    */
   it('неверный порядок импортов роняет прогон линта', async () => {
-    const [result] = await eslint.lintText(
+    const [result] = await eslintUntyped.lintText(
       "import { resolve } from 'node:path';\nimport { ESLint } from 'eslint';\n\nexport const probe = () => resolve(String(ESLint.name));\n",
       { filePath: resolve(REPO_ROOT, 'scripts/check-env.mjs'), warnIgnored: false }
     );
@@ -303,20 +314,21 @@ describe('единственная точка входа проверок (LEGAC
 
 /**
  * 🔴 T241а. Пресеты `next/core-web-vitals` и `next/typescript` собраны в
- * `eslint.config.mjs` руками из плагинов, а набор `@typescript-eslint` 8 возвращён
- * к поведению 7. Ничто другое этого не держит: минор плагина, меняющий свой пресет,
- * или снятый блок возврата оставили бы `yarn lint` и остальные сторожа зелёными.
+ * `eslint.config.mjs` руками из плагинов, а набор `@typescript-eslint` 8 принят
+ * как есть (умолчания пресета 8, T241б). Ничто другое этого не держит: минор плагина,
+ * меняющий свой пресет, оставил бы `yarn lint` и остальные сторожа зелёными.
  *
  * Число включённых правил снято 29.12.2026 снимком `calculateConfigForFile`
  * (дело `tasks/2026-12-29-t241a-eslint9.md`): до перехода 100 и 95, после — 102 и 97,
- * разница — `ban-types`, разнесённое пакетом 8 на три правила. Сдвиг числа — это смена
+ * разница — `ban-types`, разнесённое пакетом 8 на три правила. В T241б возвраты к 7
+ * сняты и добавлено ядровое `no-loss-of-precision`: 103 и 98. Сдвиг числа — это смена
  * набора правил: сверить снимком до и после и решить по `dependency-policy.md`, а не
  * переписать число.
  */
 describe('набор правил после перехода на ESLint 9 (T241а)', () => {
   it.each([
-    ['middleware.ts', 102],
-    ['next.config.js', 97],
+    ['middleware.ts', 103],
+    ['next.config.js', 98],
   ])('у %s включено %i правил', async (file, count) => {
     const active = Object.values(await rulesOf(file)).filter((entry) => levelOf(entry) > 0);
     expect(active).toHaveLength(count);
@@ -328,24 +340,46 @@ describe('набор правил после перехода на ESLint 9 (T24
     ['react-hooks/exhaustive-deps', 1],
     ['@next/next/no-html-link-for-pages', 2],
     ['@next/next/no-img-element', 1],
-    ['@typescript-eslint/no-var-requires', 2],
-    ['@typescript-eslint/no-loss-of-precision', 2],
+    ['@typescript-eslint/no-require-imports', 2],
+    ['@typescript-eslint/prefer-namespace-keyword', 2],
+    ['@typescript-eslint/no-empty-object-type', 2],
+    ['@typescript-eslint/no-unused-vars', 2],
+    ['no-loss-of-precision', 2],
+    ['@typescript-eslint/return-await', 2],
     ['@typescript-eslint/no-unsafe-function-type', 2],
     ['@typescript-eslint/no-wrapper-object-types', 2],
-    ['@typescript-eslint/no-require-imports', 0],
-    ['@typescript-eslint/prefer-namespace-keyword', 0],
   ])('правило %s стоит уровнем %i', async (rule, level) => {
     expect(levelOf((await rulesOf('middleware.ts'))[rule])).toBe(level);
   });
 
-  it('возвраты к @typescript-eslint 7 держат свои опции', async () => {
+  it('no-unused-vars: умолчания пресета 8, ошибки catch проверяются', async () => {
     const rules = await rulesOf('middleware.ts');
-    expect(rules['@typescript-eslint/no-empty-object-type']).toEqual([
-      2,
-      { allowInterfaces: 'always' },
-    ]);
     expect((rules['@typescript-eslint/no-unused-vars'] as unknown[])[1]).toMatchObject({
-      caughtErrors: 'none',
+      caughtErrors: 'all',
+      caughtErrorsIgnorePattern: '^_',
     });
+  });
+
+  it.each(['middleware.ts', 'next.config.js', 'server-timeouts.cjs'])(
+    'файл %s разбирает @typescript-eslint/parser, JS тоже',
+    async (file) => {
+      const config = await eslint.calculateConfigForFile(resolve(REPO_ROOT, file));
+      expect(config.languageOptions.parser.meta.name).toBe('typescript-eslint/parser');
+    }
+  );
+
+  it('директивы отключения правил, которые ничего не отключают, видны линту', async () => {
+    const [result] = await eslintUntyped.lintText(
+      '// eslint-disable-next-line no-alert -- нечего гасить\nexport const x = 1;\n',
+      {
+        filePath: resolve(REPO_ROOT, 'middleware.ts'),
+      }
+    );
+    // Сообщение ESLint о директиве, которая ничего не гасит: без правила, текст «Unused … directive».
+    const unused = result.messages.filter(
+      (m) =>
+        m.ruleId === null && m.message.startsWith('Unused ') && m.message.includes(' directive')
+    );
+    expect(unused).toHaveLength(1);
   });
 });

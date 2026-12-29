@@ -81,24 +81,21 @@ describe('исключения детектора названы поимённ�
    * невидимость, против которой заведена запись. Исключения — только намеренно
    * не импортируемый код, и у каждого рядом причина.
    */
-  it('исключений ровно два и оба — намеренно отложенный код', () => {
+  it('исключение ровно одно — намеренно не импортируемый пример', () => {
     const ignore = JSON.parse(knipConfig.replace(/^\s*\/\/.*$/gm, '')).ignore as string[];
 
-    expect(ignore).toEqual(['lib/auth/session-utils.ts', 'lib/http.examples.ts']);
+    expect(ignore).toEqual(['lib/http.examples.ts']);
   });
 
-  it.each(['lib/auth/session-utils.ts', 'lib/http.examples.ts'])(
-    'у исключения %s есть причина в комментарии рядом',
-    (path) => {
-      const at = knipConfig.indexOf(`"${path}"`);
-      expect(at).toBeGreaterThan(-1);
+  it.each(['lib/http.examples.ts'])('у исключения %s есть причина в комментарии рядом', (path) => {
+    const at = knipConfig.indexOf(`"${path}"`);
+    expect(at).toBeGreaterThan(-1);
 
-      const before = knipConfig.slice(0, at);
-      const comment = before.slice(before.lastIndexOf('//'));
-      expect(
-        comment.length,
-        'исключение без причины через полгода неотличимо от забытого'
-      ).toBeGreaterThan(20);
-    }
-  );
+    const before = knipConfig.slice(0, at);
+    const comment = before.slice(before.lastIndexOf('//'));
+    expect(
+      comment.length,
+      'исключение без причины через полгода неотличимо от забытого'
+    ).toBeGreaterThan(20);
+  });
 });

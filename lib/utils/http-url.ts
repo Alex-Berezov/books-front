@@ -110,7 +110,7 @@ function isRootPath(value: string): boolean {
     value.length <= MAX_URL_LENGTH &&
     value.startsWith('/') &&
     !value.startsWith('//') &&
-    // eslint-disable-next-line no-control-regex -- управляющие символы в пути недопустимы
+    // Управляющие символы в пути недопустимы.
     !/[\s\\\x00-\x1f\x7f<>]/.test(value)
   );
 }

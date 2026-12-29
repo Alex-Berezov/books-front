@@ -82,7 +82,7 @@ describe('аудит зависимостей в конвейерах (LEGACY-45
     it('чистый аудит — пропуск', () => {
       const run = runOn('clean.jsonl', [advisoryRow('GHSA-mod', 'moderate'), SUMMARY].join('\n'));
       expect(run.status).toBe(0);
-      expect(run.stdout).toMatch(/ok: high\/critical в рабочих зависимостях — 0/);
+      expect(run.stdout).toMatch(/ok: high\/critical во всех группах зависимостей — 0/);
     });
 
     it('совет high вне allowlist — отказ с его id', () => {
@@ -92,7 +92,8 @@ describe('аудит зависимостей в конвейерах (LEGACY-45
     });
 
     it('настоящий вывод yarn audit (урезанный): совет найден по id, moderate пропущен', () => {
-      // Фикстура снята с `yarn audit --groups dependencies --json` 10.10.2026 и урезана по полям;
+      // Фикстура снята с `yarn audit --groups dependencies --json` 10.10.2026 и урезана по полям
+      // (без флага не переснималась: 29.12.2026 полный аудит без советов, сверена лишь `auditSummary`);
       // id совета заменён выдуманным, чтобы исход не зависел от живого allowlist и его сроков.
       // Если имена полей в выводе разойдутся с разбором, шаг увидит ноль советов и станет зелёным.
       const sample = read('__tests__', 'fixtures', 'yarn-audit-sample.jsonl');
@@ -122,5 +123,17 @@ describe('аудит зависимостей в конвейерах (LEGACY-45
     const run = runScript('--check-allowlist');
     expect(run.stderr).toBe('');
     expect(run.status).toBe(0);
+  });
+});
+
+describe('охват аудита — все группы зависимостей (T241б, решение арбитра T241)', () => {
+  it('настоящий вызов yarn audit идёт без --groups', () => {
+    // Разбор гоняется на фикстуре через `--audit-output`, сам вызов реестра тесты не исполняют:
+    // возврат флага `--groups dependencies` (например, при синхронизации с копией в `books`) молча
+    // выбросил бы dev-группу из аудита. Поэтому аргументы читаются из исходника.
+    const call = read('scripts', 'audit-deps.mjs').match(/spawnSync\('yarn', \[([^\]]*)\]/);
+    expect(call, 'вызов yarn audit в scripts/audit-deps.mjs не найден').not.toBeNull();
+    expect((call as RegExpMatchArray)[1]).toContain("'audit'");
+    expect((call as RegExpMatchArray)[1]).not.toContain('--groups');
   });
 });

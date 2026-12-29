@@ -10,3 +10,15 @@
 export const ESLINT_GUARD_OVERRIDE = {
   languageOptions: { parserOptions: { disallowAutomaticSingleRunInference: true } },
 };
+
+/**
+ * T241б. То же, без программы TypeScript: `lintText` типозависимой конфигурации строит её заново, и
+ * сторож, которому нужны только правила без типов (импорты, a11y, инлайн-стили, JSON-LD), платил за неё
+ * 15-20 с холодного старта. Снимаются `project` и единственное правило, которому нужны типы
+ * (`return-await`, override в `eslint.config.mjs`; появится второе - дописать сюда). Сторожу типозависимого
+ * правила брать `ESLINT_GUARD_OVERRIDE`. Число включённых правил по этой настройке не считать: оно на одно меньше.
+ */
+export const ESLINT_GUARD_OVERRIDE_UNTYPED = {
+  languageOptions: { parserOptions: { disallowAutomaticSingleRunInference: true, project: null } },
+  rules: { '@typescript-eslint/return-await': 'off' },
+};

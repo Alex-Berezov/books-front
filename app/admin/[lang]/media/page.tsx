@@ -51,7 +51,7 @@ export default function MediaPage() {
     try {
       await navigator.clipboard.writeText(file.url);
       enqueueSnackbar('URL copied to clipboard', { variant: 'success' });
-    } catch (err) {
+    } catch {
       enqueueSnackbar('Failed to copy URL', { variant: 'error' });
     }
   };

@@ -416,7 +416,7 @@ export interface CreateAuthorRequest {
   translations: AuthorTranslation[];
 }
 
-export interface UpdateAuthorRequest extends Partial<CreateAuthorRequest> {}
+export type UpdateAuthorRequest = Partial<CreateAuthorRequest>;
 export type CheckAuthorSlugResponse = {
   exists: boolean;
   suggestedSlug?: string;

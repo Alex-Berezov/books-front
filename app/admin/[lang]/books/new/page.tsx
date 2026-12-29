@@ -102,7 +102,7 @@ const NewBookVersionPage: FC = () => {
           data: seoData,
         });
       }
-    } catch (error) {
+    } catch {
       // Errors are handled by mutation callbacks
     }
   };

@@ -27,7 +27,7 @@ export function safeCallbackUrl(raw: string | null, lang: string, origin: string
   } catch {
     // строка с литеральным `%` — проверяется как есть
   }
-  // eslint-disable-next-line no-control-regex -- управляющие символы в адресе возврата недопустимы
+  // Управляющие символы в адресе возврата недопустимы.
   const forbidden = /[\u0000-\u001F\u007F\\]/;
   if (forbidden.test(raw) || forbidden.test(decoded)) {
     return fallback;

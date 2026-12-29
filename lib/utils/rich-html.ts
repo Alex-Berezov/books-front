@@ -177,7 +177,7 @@ function sanitizeInBrowser(html: string): string {
 export function sanitizeRichHtml(html: string): string {
   if (typeof window === 'undefined') {
     // require стоит прямо в ветке: Next подставляет `typeof window` при сборке клиента, и webpack не видит его вовсе.
-    // eslint-disable-next-line @typescript-eslint/no-var-requires -- статический import затащил бы sanitize-html и postcss в клиентские чанки (решение арбитра T27)
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- статический import затащил бы sanitize-html и postcss в клиентские чанки (решение арбитра T27)
     const sanitizeHtml: typeof sanitizeHtmlType = require('sanitize-html');
     return sanitizeOnServer(sanitizeHtml, html);
   }

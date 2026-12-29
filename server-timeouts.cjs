@@ -13,7 +13,7 @@
  * `requestTimeout` экземпляру в конструкторе. Значение конечное, не 0, и `headersTimeout`
  * не трогается: защита от медленных запросов остаётся.
  */
-// eslint-disable-next-line @typescript-eslint/no-var-requires -- CommonJS preload for node --require: no import here
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- CommonJS preload for node --require: no import here
 const http = require('node:http');
 
 const REQUEST_TIMEOUT_MS = 60 * 60 * 1000;

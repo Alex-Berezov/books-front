@@ -25,7 +25,7 @@ export const ImportModal: FC<ImportModalProps> = ({ isOpen, onCancel, onImport, 
     try {
       // Validate JSON format
       JSON.parse(jsonText);
-    } catch (e) {
+    } catch {
       setError('Invalid JSON format. Please check the structure.');
       return;
     }

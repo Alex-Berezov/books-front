@@ -15,6 +15,14 @@ import jsxA11y from 'eslint-plugin-jsx-a11y';
 import reactPlugin from 'eslint-plugin-react';
 import reactHooks from 'eslint-plugin-react-hooks';
 
+// Запрет antd вне админки (LEGACY-442): одна запись на оба места, где он нужен, — глобальное правило и
+// переопределение тестов.
+const ANTD_PATTERN = {
+  group: ['antd', 'antd/*', '@ant-design/*'],
+  message:
+    'antd — только в админке (app/admin/**, components/admin/**). На сайте — свои компоненты из components/common и lucide-react (LEGACY-442).',
+};
+
 const projectRules = {
   // Import order according to CODE_STYLE.md
   'import/order': [
@@ -56,6 +64,10 @@ const projectRules = {
       },
     },
   ],
+  // Литерал, который не помещается в число без потери точности (`9007199254740993`). В пресете
+  // `@typescript-eslint` 8 своего правила больше нет, а ядро ESLint 9 вне `js.configs.recommended`
+  // его не включает: без этой строки проверка пропала бы при снятии возвратов к 7 (T241б).
+  'no-loss-of-precision': 'error',
   // Require type for type imports
   '@typescript-eslint/consistent-type-imports': [
     'error',
@@ -72,9 +84,7 @@ const projectRules = {
       argsIgnorePattern: '^_',
       varsIgnorePattern: '^_',
       caughtErrorsIgnorePattern: '^_',
-      // Умолчание `@typescript-eslint` 7, явно: в 8 оно стало `all`, и пять `catch (e)`
-      // админки покраснели бы. Переход на `all` с починкой — хвост T241б.
-      caughtErrors: 'none',
+      caughtErrors: 'all',
     },
   ],
   // 🔴 LEGACY-158. Запрет инлайн-стилей объявлен в AGENTS.md и CODE_STYLE.md, а
@@ -126,9 +136,9 @@ const projectRules = {
         'JSON.stringify в dangerouslySetInnerHTML не экранирует `<` — используй serializeJsonLd из @/lib/utils/json-ld (LEGACY-419).',
     },
     {
-      // Строка, собранная заранее в переменной, обходит первое правило — у <script> тело только прямым вызовом.
+      // Строка, собранная заранее в переменной, обходит первое правило — у <script> и <Script> (next/script) тело только прямым вызовом.
       selector:
-        "JSXOpeningElement[name.name='script'] Property[key.name='__html']:not([value.callee.name='serializeJsonLd'])",
+        "JSXOpeningElement[name.name=/^[sS]cript$/] Property[key.name='__html']:not([value.callee.name='serializeJsonLd'])",
       message:
         'Тело <script> — только прямым вызовом serializeJsonLd(...) из @/lib/utils/json-ld (LEGACY-419).',
     },
@@ -157,11 +167,7 @@ const projectRules = {
     'error',
     {
       patterns: [
-        {
-          group: ['antd', 'antd/*', '@ant-design/*'],
-          message:
-            'antd — только в админке (app/admin/**, components/admin/**). На сайте — свои компоненты из components/common и lucide-react (LEGACY-442).',
-        },
+        ANTD_PATTERN,
         {
           // Админские компоненты построены на antd: импорт их с сайта возвращает antd
           // в публичный бандл в обход первой группы (так были устроены common/Modal
@@ -215,9 +221,6 @@ const config = [
       'next-env.d.ts',
     ],
   },
-  // ESLint 9 по умолчанию предупреждает о ненужных директивах отключения правил; ESLint 8 молчал.
-  // Поведение прежнее; включить и снять ненужные строки — хвост T241б.
-  { linterOptions: { reportUnusedDisableDirectives: 'off' } },
   // Охват прежнего `eslint . --ext .ts,.tsx,.js,.jsx,.mjs,.cjs`: плоский конфиг линтует
   // только файлы, которые совпали с `files` хотя бы одного блока.
   { files: ['**/*.{js,jsx,mjs,cjs,ts,tsx}'] },
@@ -262,24 +265,6 @@ const config = [
     rules: {
       '@typescript-eslint/no-unused-vars': 'warn',
       '@typescript-eslint/no-unused-expressions': 'warn',
-    },
-  },
-  // Набор `@typescript-eslint/recommended` версии 7, который действовал до перехода
-  // (граница решения арбитра T241: правила, уровни и опции не меняются). Пресет 8
-  // переставил правила; здесь каждое отличие возвращено к прежнему поведению:
-  // - `ban-types` в 8 удалено, его запреты разнесены по трём преемникам; запрет пустого
-  //   интерфейса (`allowInterfaces`) в 7 сидел в другом пресете, поэтому он открыт;
-  // - `no-var-requires` и `no-loss-of-precision` в 8 устарели, но работают: оставлены,
-  //   а `no-require-imports` из пресета 8 снят, чтобы не дублировать первое;
-  // - `prefer-namespace-keyword` в пресете 7 не было.
-  // Переход на набор пресета 8 — отдельной правкой, хвост T241б (tech-debt-journal.md).
-  {
-    rules: {
-      '@typescript-eslint/no-empty-object-type': ['error', { allowInterfaces: 'always' }],
-      '@typescript-eslint/no-require-imports': 'off',
-      '@typescript-eslint/no-var-requires': 'error',
-      '@typescript-eslint/no-loss-of-precision': 'error',
-      '@typescript-eslint/prefer-namespace-keyword': 'off',
     },
   },
   // `plugin:jsx-a11y/recommended`.
@@ -342,13 +327,7 @@ const config = [
       'no-restricted-imports': [
         'error',
         {
-          patterns: [
-            {
-              group: ['antd', 'antd/*', '@ant-design/*'],
-              message:
-                'antd — только в админке (app/admin/**, components/admin/**). На сайте — свои компоненты из components/common и lucide-react (LEGACY-442).',
-            },
-          ],
+          patterns: [ANTD_PATTERN],
         },
       ],
     },

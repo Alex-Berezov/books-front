@@ -37,7 +37,7 @@ export const ImportJsonModal: FC<ImportJsonModalProps> = ({
 
     try {
       JSON.parse(jsonText);
-    } catch (e) {
+    } catch {
       setError('Invalid JSON format. Please check the structure.');
       return;
     }

@@ -2,6 +2,7 @@
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { ESLINT_GUARD_OVERRIDE_UNTYPED } from './helpers/eslintGuardConfig';
 
 // 🔴 LEGACY-442: antd — библиотека одной админки. Запрет импорта на сайте держит
 // `no-restricted-imports` в `eslint.config.mjs`; откат правила или расширение зоны
@@ -59,17 +60,13 @@ interface EslintApi {
 
 // `require`, а не `import`: `@types/eslint` в зависимостях нет (тот же приём — `eslintA11yRules.test.ts`).
 //
-// ⚠️ Разбор без типов: правилам импорта TypeScript-программа не нужна, а с ней каждый
-// `lintText` строит её заново — первая версия сторожа занимала процессор CI на полторы
-// минуты и роняла по таймауту соседние тяжёлые тесты. Снимается только `project` и
-// правило override, которому нужны типы (`return-await`; появится второе — дописать сюда); запреты импорта и их зоны — из настоящего
+// ⚠️ Разбор без типов (`ESLINT_GUARD_OVERRIDE_UNTYPED`): правилам импорта TypeScript-программа не нужна,
+// а с ней каждый `lintText` строит её заново — первая версия сторожа занимала процессор CI на полторы
+// минуты и роняла по таймауту соседние тяжёлые тесты. Запреты импорта и их зоны — из настоящего
 // `eslint.config.mjs`, как есть.
 const eslint: EslintApi = new (createRequire(resolve(REPO_ROOT, 'package.json'))('eslint').ESLint)({
   cwd: REPO_ROOT,
-  overrideConfig: {
-    languageOptions: { parserOptions: { project: null } },
-    rules: { '@typescript-eslint/return-await': 'off' },
-  },
+  overrideConfig: ESLINT_GUARD_OVERRIDE_UNTYPED,
 });
 
 const restricted = async (

@@ -19,7 +19,7 @@ export const LinkButton: FC<LinkButtonProps> = (props) => {
 
   const handleClick = () => {
     const previousUrl = editor.getAttributes('link').href as string | undefined;
-    // eslint-disable-next-line no-alert -- the admin-only link prompt predates this file; replacing it with a modal is a separate change, and the rule would otherwise hide behind a moved file.
+    // Админский prompt старше этого файла; замена на модалку — отдельная правка.
     const url = window.prompt(TOOLBAR_LABELS.linkPrompt, previousUrl ?? '');
 
     if (url === null) {

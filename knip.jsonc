@@ -6,10 +6,6 @@
   // не импортирует никто, поэтому это точка входа, а не исключение.
   "entry": ["server-timeouts.cjs"],
   "ignore": [
-    // Заготовка getServerAccessToken() (токен из JWT-куки на сервере, LEGACY-465): не подключена
-    // намеренно, задача не сделана — см. books-front/CLAUDE.md и LEGACY-198. Удалять нельзя,
-    // это отложенный код.
-    "lib/auth/session-utils.ts",
     // Файл-пример с шапкой «DO NOT import in production code»: живёт как образец
     // работы с http-клиентом и по замыслу не импортируется ниоткуда.
     "lib/http.examples.ts"

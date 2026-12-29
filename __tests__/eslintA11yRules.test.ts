@@ -3,7 +3,7 @@ import { readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ESLINT_GUARD_OVERRIDE } from './helpers/eslintGuardConfig';
+import { ESLINT_GUARD_OVERRIDE_UNTYPED } from './helpers/eslintGuardConfig';
 
 /**
  * 🔴 LEGACY-016, пункт a11y. `plugin:jsx-a11y/recommended` был подключён, но пять правил
@@ -42,7 +42,7 @@ interface EslintApi {
  */
 const eslint: EslintApi = new (createRequire(resolve(REPO_ROOT, 'package.json'))('eslint').ESLint)({
   cwd: REPO_ROOT,
-  overrideConfig: ESLINT_GUARD_OVERRIDE,
+  overrideConfig: ESLINT_GUARD_OVERRIDE_UNTYPED,
 });
 
 /**
@@ -142,6 +142,8 @@ describe('правила a11y стерегут код возврата, а не 
       const [result] = await eslint.lintText(code, {
         filePath: resolve(REPO_ROOT, probePath),
       });
+      // Сообщение без правила — ошибка разбора пробы: проходной случай был бы пуст и зелен.
+      expect(result.messages.filter((message) => message.ruleId === null)).toEqual([]);
       const messages = result.messages.filter((message) => message.ruleId === rule);
 
       expect(messages.length, `правило ${rule} не сработало на своей пробе`).toBeGreaterThan(0);

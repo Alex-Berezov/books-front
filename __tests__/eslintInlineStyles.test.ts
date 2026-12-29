@@ -3,7 +3,7 @@ import { readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { ESLINT_GUARD_OVERRIDE } from './helpers/eslintGuardConfig';
+import { ESLINT_GUARD_OVERRIDE_UNTYPED } from './helpers/eslintGuardConfig';
 
 /**
  * 🔴 LEGACY-158. Запрет инлайн-стилей был объявлен в AGENTS.md и CODE_STYLE.md, а
@@ -82,7 +82,7 @@ interface EslintApi {
  */
 const eslint: EslintApi = new (createRequire(resolve(REPO_ROOT, 'package.json'))('eslint').ESLint)({
   cwd: REPO_ROOT,
-  overrideConfig: ESLINT_GUARD_OVERRIDE,
+  overrideConfig: ESLINT_GUARD_OVERRIDE_UNTYPED,
 });
 
 /**
@@ -175,6 +175,8 @@ describe('запрет инлайн-стилей стережёт линт, а �
     const [result] = await eslint.lintText(PROBE_TEXT, {
       filePath: resolve(REPO_ROOT, probePath as string),
     });
+    // Сообщение без правила — ошибка разбора пробы: проходной случай был бы пуст и зелен.
+    expect(result.messages.filter((message) => message.ruleId === null)).toEqual([]);
     const messages = result.messages.filter((message) => message.ruleId === RULE);
 
     expect(messages).toHaveLength(1);

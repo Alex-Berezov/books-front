@@ -24,11 +24,7 @@ interface HeaderCarrier {
 /** Отказ прокси: код ответа и текст для тела `{statusCode, message, error}`. */
 export interface ProxyRefusal {
   status: (typeof HTTP_STATUS)[
-    | 'BAD_REQUEST'
-    | 'UNAUTHORIZED'
-    | 'FORBIDDEN'
-    | 'PAYLOAD_TOO_LARGE'
-    | 'UNSUPPORTED_MEDIA_TYPE'];
+    'BAD_REQUEST' | 'UNAUTHORIZED' | 'FORBIDDEN' | 'PAYLOAD_TOO_LARGE' | 'UNSUPPORTED_MEDIA_TYPE'];
   message: string;
 }
 
@@ -82,7 +78,7 @@ export const backendPathFrom = (pathname: string): string | ProxyRefusal => {
       return PATH_REFUSAL;
     }
     if (segment === '' || segment === '.' || segment === '..') return PATH_REFUSAL;
-    // eslint-disable-next-line no-control-regex -- управляющие символы в пути API — признак подмены
+    // Управляющие символы в пути API — признак подмены.
     if (/[\\/\u0000-\u001f\u007f]/.test(segment)) return PATH_REFUSAL;
   }
 

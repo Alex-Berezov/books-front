@@ -3,7 +3,7 @@
  * LEGACY-450. Копия `books/scripts/audit-deps.mjs`: оценщик и self-test правятся в обоих репозиториях
  * вместе (общих файлов между репозиториями нет — запрет 4 корневого CLAUDE.md), allowlist у каждого свой.
  *
- * Аудит рабочих зависимостей: любой совет уровня high/critical, которого нет
+ * Аудит всех групп зависимостей (рабочие и dev, T241б): любой совет уровня high/critical, которого нет
  * в `scripts/audit-allowlist.json`, роняет шаг. Строка allowlist — id совета (GHSA или npm-<число>), а не пакет.
  *
  * Классы строки:
@@ -227,7 +227,9 @@ function runAudit() {
   // исполняет `main` целиком (отказ на совете, на оборванном выводе, пропуск на чистом) без сети.
   const flag = process.argv.indexOf('--audit-output');
   if (flag !== -1) return parseAudit(readFileSync(process.argv[flag + 1], 'utf8'));
-  const run = spawnSync('yarn', ['audit', '--groups', 'dependencies', '--json'], {
+  // Отличие от копии в `books`: здесь все группы, там `--groups dependencies` (решение арбитра T241).
+  // Охват держит `__tests__/audit-deps-wiring.test.ts`; общая правка копий этот флаг не переносит.
+  const run = spawnSync('yarn', ['audit', '--json'], {
     encoding: 'utf8',
     shell: process.platform === 'win32',
     maxBuffer: 64 * 1024 * 1024,
@@ -260,7 +262,7 @@ function main() {
     process.exit(1);
   }
   console.log(
-    `[audit-deps] ok: high/critical в рабочих зависимостях — ${audit.advisories.length}, все разрешены списком`
+    `[audit-deps] ok: high/critical во всех группах зависимостей — ${audit.advisories.length}, все разрешены списком`
   );
 }
 

@@ -67,7 +67,7 @@ export const useCreateBookModal = (props: CreateBookModalProps) => {
           setSlugError(null);
           setFinalSlug(generatedSlug);
         }
-      } catch (error) {
+      } catch {
         // On error, use generated slug (validation failed gracefully)
         setFinalSlug(generatedSlug);
       } finally {
