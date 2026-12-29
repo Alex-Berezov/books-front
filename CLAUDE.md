@@ -37,7 +37,7 @@ i18n, auth, seo, sitemap, константы и утилиты; `api/endpoints/`
 (`no-autofocus`, `click-events-have-key-events`, `no-static-element-interactions`,
 `label-has-associated-control`, `img-redundant-alt`) стоят уровнем `error` и красят прогон
 сами (сторож — `__tests__/eslintA11yRules.test.ts`). Живые предупреждения
-в дереве — это принятый долг инлайн-стилей из `overrides` `.eslintrc.json` (`LEGACY-284`) и один `@next/next/no-img-element`
+в дереве — это принятый долг инлайн-стилей из блока долга `eslint.config.mjs` (`LEGACY-284`) и один `@next/next/no-img-element`
 (`components/admin/media/MediaPreviewModal.tsx`).
 
 `yarn e2e` гоняется в `ci.yml` — chromium, после `yarn build`, против `yarn start`. Апстрим — свой
@@ -232,7 +232,7 @@ job выката не идёт. Но job `build` от гейта не завис
 `react/forbid-dom-props` на свойство `style` уровнем `error` (`LEGACY-158`). ⚠️ Правило ловит
 `style` **только на элементах DOM**; `style` на компоненте (`<Link>`, `<Image>`, обёртки antd)
 им не ловится, хотя в разметку атрибут уезжает - это `LEGACY-286`, дверь закрыта не до конца. Файлы, в которых
-инлайн-стили уже были на день введения правила, перечислены в `overrides` файла `.eslintrc.json`
+инлайн-стили уже были на день введения правила, перечислены в блоке долга файла `eslint.config.mjs`
 и понижены до `warn`. Список **только сокращается** - но держит это правило, а не машина:
 `__tests__/eslintInlineStyles.test.ts` краснеет на записи, дописанной в конфигурацию, на записи,
 которая не применяется, и на записи, под которой нарушения больше нет, однако запись, дописанную

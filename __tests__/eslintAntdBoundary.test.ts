@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 // 🔴 LEGACY-442: antd — библиотека одной админки. Запрет импорта на сайте держит
-// `no-restricted-imports` в `.eslintrc.json`; откат правила или расширение зоны
+// `no-restricted-imports` в `eslint.config.mjs`; откат правила или расширение зоны
 // исключения бесшумны — `yarn lint` остаётся зелёным, поэтому держит их этот сторож.
 
 const REPO_ROOT = resolve(__dirname, '..');
@@ -63,11 +63,11 @@ interface EslintApi {
 // `lintText` строит её заново — первая версия сторожа занимала процессор CI на полторы
 // минуты и роняла по таймауту соседние тяжёлые тесты. Снимается только `project` и
 // правило override, которому нужны типы (`return-await`; появится второе — дописать сюда); запреты импорта и их зоны — из настоящего
-// `.eslintrc.json`, как есть.
+// `eslint.config.mjs`, как есть.
 const eslint: EslintApi = new (createRequire(resolve(REPO_ROOT, 'package.json'))('eslint').ESLint)({
   cwd: REPO_ROOT,
   overrideConfig: {
-    parserOptions: { project: null },
+    languageOptions: { parserOptions: { project: null } },
     rules: { '@typescript-eslint/return-await': 'off' },
   },
 });

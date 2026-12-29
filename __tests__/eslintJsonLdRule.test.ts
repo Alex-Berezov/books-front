@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 // 🔴 LEGACY-419: голый `JSON.stringify` в `dangerouslySetInnerHTML` пропускает `</script>` из текста админки.
-// Откат правила в `.eslintrc.json` бесшумен — `yarn lint` остаётся зелёным, поэтому держит его этот сторож.
+// Откат правила в `eslint.config.mjs` бесшумен — `yarn lint` остаётся зелёным, поэтому держит его этот сторож.
 
 const REPO_ROOT = resolve(__dirname, '..');
 // Существующий файл: конфигурация типозависима, на пути вне программы TypeScript разбор падает до правила.

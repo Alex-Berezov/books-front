@@ -15,7 +15,7 @@ import { describe, expect, it } from 'vitest';
  *
  * Проверяется не текст конфигурации, а поведение линта: спрашиваем сам ESLint,
  * игнорирует ли он файл. Сверка списков строкой оставалась бы зелёной при возврате
- * охвата через `ignorePatterns` или через смену команды в `package.json`.
+ * охвата через `ignores` в `eslint.config.mjs` или через смену команды в `package.json`.
  */
 
 const REPO_ROOT = resolve(__dirname, '..');
@@ -101,7 +101,8 @@ describe('охват линта (LEGACY-151)', () => {
    * 🔴 Проверяется **каждый** файл дерева, а не образец из каталога. Первая версия
    * этого сторожа брала первый попавшийся файл каталога `components` — `readdirSync`
    * отдавал `admin` раньше `public`, — и осталась зелёной, когда шаблон `public/`
-   * в `ignorePatterns` (без ведущей косой, то есть совпадающий на любой глубине)
+   * в `ignorePatterns` прежнего `.eslintrc.json` (без ведущей косой, то есть совпадающий
+   * на любой глубине; в плоском конфиге так совпадает шаблон с ведущими двумя звёздами)
    * выключил из линта весь `components/public`: 31 компонент и 17 тестов. Образец
    * доказывает только про себя.
    */
@@ -138,6 +139,31 @@ describe('охват линта (LEGACY-151)', () => {
     }
   );
 
+  /**
+   * 🔴 С ESLint 9 (T241) плоский конфиг сам спускается в каталоги на точку, которые
+   * ESLint 8 обходил. Внутри репозитория там лежат вторые копии кода: `.yarn-cache`
+   * (около 25 000 файлов `.ts`), `.claude/worktrees` (чужая ветка), `.next` (сборка).
+   * Запись в `ignores` стала рабочей, и снять её — значит линтовать эти копии.
+   * Остальные записи `ignores` — сгенерированное (отчёты, сборка, статика): их файлы
+   * лежат вне каталогов с кодом, и проверка «ни один файл не выпал» их не видит.
+   */
+  it.each([
+    '.yarn-cache/probe.ts',
+    '.claude/worktrees/probe.ts',
+    '.next/probe.js',
+    'node_modules/probe.js',
+    'coverage/probe.js',
+    'playwright-report/probe.js',
+    'test-results/probe.js',
+    'dist/probe.js',
+    'build/probe.js',
+    'out/probe.js',
+    'public/probe.js',
+    'next-env.d.ts',
+  ])('копия кода или сгенерированный файл %s из охвата исключён', async (file) => {
+    expect(await eslint.isPathIgnored(resolve(REPO_ROOT, file))).toBe(true);
+  });
+
   it('команда lint зовёт eslint по всему дереву, а не по списку каталогов', () => {
     const scripts = JSON.parse(readFileSync(resolve(REPO_ROOT, 'package.json'), 'utf8')).scripts;
 
@@ -173,16 +199,22 @@ describe('охват линта (LEGACY-151)', () => {
  * импортов и при любом смешении `import` и `import type`.
  *
  * Уровень спрашивается у самого ESLint (`calculateConfigForFile`), а не читается
- * из `.eslintrc.json`: правило может быть переопределено в `extends` или в `overrides`,
+ * из `eslint.config.mjs`: правило может быть переопределено в пресете или в блоке файлов,
  * и разбор текста конфигурации этого не увидит.
  */
+/** Итоговые правила файла — как их видит сам ESLint. */
+const rulesOf = async (file: string): Promise<Record<string, unknown>> =>
+  (await eslint.calculateConfigForFile(resolve(REPO_ROOT, file))).rules;
+
+/** Уровень записи правила числом: `[2, {...}]`, `'error'` и `2` дают одно и то же. */
+const levelOf = (entry: unknown): number => {
+  const level = Array.isArray(entry) ? entry[0] : entry;
+  return level === 'error' ? 2 : level === 'warn' ? 1 : Number(level ?? 0);
+};
+
 describe('строгость правил импорта (LEGACY-152)', () => {
-  const severityOf = async (rule: string): Promise<number> => {
-    const config = await eslint.calculateConfigForFile(resolve(REPO_ROOT, 'middleware.ts'));
-    const entry = (config.rules as Record<string, unknown>)[rule];
-    const level = Array.isArray(entry) ? entry[0] : entry;
-    return level === 'error' ? 2 : level === 'warn' ? 1 : Number(level ?? 0);
-  };
+  const severityOf = async (rule: string): Promise<number> =>
+    levelOf((await rulesOf('middleware.ts'))[rule]);
 
   it.each(['import/order', '@typescript-eslint/consistent-type-imports'])(
     'правило %s останавливает прогон, а не печатает предупреждение',
@@ -192,8 +224,8 @@ describe('строгость правил импорта (LEGACY-152)', () => {
   );
 
   /**
-   * ⚠️ Образец нарочно берёт путь `.mjs`, а не `.ts`, и это не мелочь. Override
-   * с `parserOptions.project` в `.eslintrc.json` действует на все `.ts` и `.tsx`:
+   * ⚠️ Образец нарочно берёт путь `.mjs`, а не `.ts`, и это не мелочь. Блок
+   * с `parserOptions.project` в `eslint.config.mjs` действует на все `.ts` и `.tsx`:
    * разбор такого образца поднимает всю программу TypeScript — семь секунд внутри
    * общего `yarn test`. Под этой нагрузкой соседний тест
    * (`__tests__/app/retiredSlugRedirects.test.tsx`) вываливался за свои сорок секунд —
@@ -264,5 +296,54 @@ describe('единственная точка входа проверок (LEGAC
       .scripts.ci.split('&&')
       .map((part: string) => part.trim());
     expect(steps).toContain(`yarn ${step}`);
+  });
+});
+
+/**
+ * 🔴 T241а. Пресеты `next/core-web-vitals` и `next/typescript` собраны в
+ * `eslint.config.mjs` руками из плагинов, а набор `@typescript-eslint` 8 возвращён
+ * к поведению 7. Ничто другое этого не держит: минор плагина, меняющий свой пресет,
+ * или снятый блок возврата оставили бы `yarn lint` и остальные сторожа зелёными.
+ *
+ * Число включённых правил снято 29.12.2026 снимком `calculateConfigForFile`
+ * (дело `tasks/2026-12-29-t241a-eslint9.md`): до перехода 100 и 95, после — 102 и 97,
+ * разница — `ban-types`, разнесённое пакетом 8 на три правила. Сдвиг числа — это смена
+ * набора правил: сверить снимком до и после и решить по `dependency-policy.md`, а не
+ * переписать число.
+ */
+describe('набор правил после перехода на ESLint 9 (T241а)', () => {
+  it.each([
+    ['middleware.ts', 102],
+    ['next.config.js', 97],
+  ])('у %s включено %i правил', async (file, count) => {
+    const active = Object.values(await rulesOf(file)).filter((entry) => levelOf(entry) > 0);
+    expect(active).toHaveLength(count);
+  });
+
+  it.each([
+    ['@typescript-eslint/no-explicit-any', 2],
+    ['react-hooks/rules-of-hooks', 2],
+    ['react-hooks/exhaustive-deps', 1],
+    ['@next/next/no-html-link-for-pages', 2],
+    ['@next/next/no-img-element', 1],
+    ['@typescript-eslint/no-var-requires', 2],
+    ['@typescript-eslint/no-loss-of-precision', 2],
+    ['@typescript-eslint/no-unsafe-function-type', 2],
+    ['@typescript-eslint/no-wrapper-object-types', 2],
+    ['@typescript-eslint/no-require-imports', 0],
+    ['@typescript-eslint/prefer-namespace-keyword', 0],
+  ])('правило %s стоит уровнем %i', async (rule, level) => {
+    expect(levelOf((await rulesOf('middleware.ts'))[rule])).toBe(level);
+  });
+
+  it('возвраты к @typescript-eslint 7 держат свои опции', async () => {
+    const rules = await rulesOf('middleware.ts');
+    expect(rules['@typescript-eslint/no-empty-object-type']).toEqual([
+      2,
+      { allowInterfaces: 'always' },
+    ]);
+    expect((rules['@typescript-eslint/no-unused-vars'] as unknown[])[1]).toMatchObject({
+      caughtErrors: 'none',
+    });
   });
 });

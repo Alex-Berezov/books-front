@@ -1,7 +1,7 @@
 # Input Component
 
 Site input built on the native `<input>` element. No antd, no `@ant-design/icons` — the
-public site does not ship antd (`.eslintrc.json`, LEGACY-442). Admin forms may use it as well.
+public site does not ship antd (`eslint.config.mjs`, LEGACY-442). Admin forms may use it as well.
 
 ## Features
 

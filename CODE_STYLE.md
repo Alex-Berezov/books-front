@@ -1346,7 +1346,7 @@ The project is configured with the following ESLint rules:
 - Level: `error` (error) — the ban stopped being documentation-only on 26.08.2026
   (`LEGACY-158`)
 - The files that already carried inline styles when the rule was introduced are listed
-  in the `overrides` block of `.eslintrc.json` and lowered to `warn`. That list **only
+  in the debt block of `eslint.config.mjs` and lowered to `warn`. That list **only
   shrinks**: `__tests__/eslintInlineStyles.test.ts` fails on an entry added to the config,
   on an entry that does not actually apply, and on an entry whose file no longer violates
   the rule. It does **not** catch an entry added to the config and to the test's own

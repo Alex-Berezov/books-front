@@ -40,7 +40,7 @@ The full task → document map is in `CLAUDE.md`. **Do not read `ai-context/` wh
 
 ## Import order (`import/order`)
 
-`import/order` is an `error` in `.eslintrc.json`, so `yarn lint` / `yarn ci` fail on it. The order:
+`import/order` is an `error` in `eslint.config.mjs`, so `yarn lint` / `yarn ci` fail on it. The order:
 
 **Import Order Priority:**
 
