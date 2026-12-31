@@ -451,19 +451,19 @@ describe('useSummaryTab: очень краткий пересказ (F04)', () =
     expect(result.current.hasFullSummary).toBe(false);
   });
 
-  it('бриф из одной картинки уходит как есть, пустой редактор — null', () => {
+  it('бриф из одной картинки не уходит (сервер ответил бы 400), пустой редактор - null', () => {
     mocks.existing = { id: 's1', summary: '<p>Plot.</p>', hasText: true, updatedAt: '2026-10-19' };
     const { result } = renderHook(() => useSummaryTab({ versionId: 'v1' }));
     act(() => result.current.handleFieldChange('briefText', '<p><img src="/m/a.jpg"></p>'));
     act(() => result.current.handleSaveBrief());
-    expect(mocks.mutateBrief.mock.calls[0][0]).toEqual({
-      versionId: 'v1',
-      brief: '<p><img src="/m/a.jpg"></p>',
-      expectedUpdatedAt: '2026-10-19',
-    });
+    expect(mocks.mutateBrief).not.toHaveBeenCalled();
+    expect(mocks.enqueueSnackbar).toHaveBeenCalledWith(
+      expect.stringContaining('visible text'),
+      expect.objectContaining({ variant: 'error' })
+    );
     act(() => result.current.handleFieldChange('briefText', '<p><br></p>'));
     act(() => result.current.handleSaveBrief());
-    expect(mocks.mutateBrief.mock.calls[1][0]).toEqual({
+    expect(mocks.mutateBrief.mock.calls[0][0]).toEqual({
       versionId: 'v1',
       brief: null,
       expectedUpdatedAt: '2026-10-19',

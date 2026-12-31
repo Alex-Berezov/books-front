@@ -13,7 +13,8 @@ import { SUMMARY_FIELD_LABEL } from './summaryTab.constants';
 
 /**
  * Пустой редактор — без текста и без медиа. Только такой очищает поле (`null`): бриф из одной
- * картинки уходит как есть, сервер хранит его с `briefHasText = false` (решение арбитра `F04 | F04-1`).
+ * картинки на сервер не уходит: он отвечает 400 без видимого текста (решение арбитра `T266`), поэтому
+ * сохранение отбивается до отправки (`T267`).
  */
 const isEmptyEditor = (html: string) =>
   htmlToPlainText(html) === '' && !/<(img|iframe|video|audio|figure)\b/i.test(html);
@@ -291,6 +292,12 @@ export const useSummaryTab = (props: SummaryTabProps) => {
     }
     const brief = formData.briefText.trim();
     const sent = isEmptyEditor(brief) ? null : brief;
+    if (sent !== null && htmlToPlainText(sent) === '') {
+      enqueueSnackbar('The very short summary needs visible text, not only images or media', {
+        variant: 'error',
+      });
+      return;
+    }
     const savedFor = versionId;
     briefMutation.mutate(
       { versionId, brief: sent, expectedUpdatedAt: formBase.current.expectedUpdatedAt },
