@@ -229,13 +229,15 @@ export type ContentDraftKind =
   | 'world_write'
   | 'seo_core_write'
   | 'seo_meta_write'
-  | 'faq_write';
+  | 'faq_write'
+  | 'text_revise';
 
 /**
  * Вид хода по форме ответа общей ручки — одно правило на все ходы: ход сборки ядра отличает
  * `batchesDone`, ход меты — `proposal`, ход FAQ (F09-7a) — `dropped` (все три проверки первыми: у них
  * тоже есть `steps`), ход мира —
- * `candidates`, ход анализа — `steps` без `candidates`, остальное — ход пересказа.
+ * `candidates`, ход анализа — `steps` без `candidates`, ход пересказа — `owns`, остальное — ход
+ * «Revise» (F10-1): у него нет ни `steps`, ни `owns`.
  */
 export const contentDraftKindOf = (
   run: ContentDraftDiscardRun | ContentDraftAcceptAll
@@ -250,7 +252,9 @@ export const contentDraftKindOf = (
           ? 'world_write'
           : 'steps' in run
             ? 'analysis_write'
-            : 'summary_write';
+            : 'owns' in run
+              ? 'summary_write'
+              : 'text_revise';
 
 /**
  * Пропущенные пункты из тела 409, оборвавшего «Accept all» (`stopCodes` своего хода);

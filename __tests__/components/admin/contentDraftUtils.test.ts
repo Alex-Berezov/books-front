@@ -17,6 +17,7 @@ import type {
   ContentDraftDiscardRun,
   ContentDraftRun,
   SeoMetaWrite,
+  TextReviseRun,
 } from '@/types/api-schema';
 
 /**
@@ -148,14 +149,59 @@ describe('isNotReadRefusal (T218)', () => {
   });
 });
 
+/** Форма `owns` ответа пересказа (`SummaryWriteOwns`): поле обязательно в `SummaryWriteDto`. */
+const SUMMARY_OWNS = { sections: true, full: true, brief: true };
+
 describe('contentDraftKindOf', () => {
   const as = (body: object) => body as unknown as ContentDraftRun;
 
-  it('three forms: summary without steps, analysis with steps, world with candidates', () => {
-    expect(contentDraftKindOf(as({ id: 'd1', items: [] }))).toBe('summary_write');
+  it('three forms: summary with owns, analysis with steps, world with candidates', () => {
+    expect(contentDraftKindOf(as({ id: 'd1', items: [], owns: SUMMARY_OWNS }))).toBe(
+      'summary_write'
+    );
     expect(contentDraftKindOf(as({ id: 'd1', items: [], steps: [] }))).toBe('analysis_write');
     expect(contentDraftKindOf(as({ id: 'd1', items: [], steps: [], candidates: [] }))).toBe(
       'world_write'
+    );
+  });
+
+  // F10-1: ход «Revise» — без `steps` и без `owns`; ход пересказа узнаётся по `owns`, иначе ответ
+  // «Discard run» правки ушёл бы в ход пересказа.
+  it('the revise run has neither steps nor owns; the summary run is told by owns', () => {
+    const revise: TextReviseRun = {
+      id: 'r1',
+      bookVersionId: 'v1',
+      status: 'ready',
+      language: 'en',
+      createdAt: '2027-01-01T00:00:00.000Z',
+      updatedAt: '2027-01-01T00:00:00.000Z',
+      items: [
+        {
+          index: 0,
+          target: { kind: 'summary', part: 'brief', number: null, block: null },
+          runId: null,
+          operationId: 'op1',
+          operationStatus: null,
+          pauseReason: null,
+          basePrint: 'p0',
+          before: '<p>Before.</p>',
+          after: '<p>After.</p>',
+          print: 'p1',
+          remark: null,
+          keywords: { primary: ['key'], secondary: [] },
+          remarks: [],
+          review: { kind: 'answered', model: 'm' },
+          verdict: 'ok',
+          authorModel: 'a',
+          attempt: 1,
+          outcome: 'proposed',
+          failedReason: null,
+        },
+      ],
+    };
+    expect(contentDraftKindOf(revise)).toBe('text_revise');
+    expect(contentDraftKindOf(as({ id: 'd1', items: [], owns: SUMMARY_OWNS }))).toBe(
+      'summary_write'
     );
   });
 

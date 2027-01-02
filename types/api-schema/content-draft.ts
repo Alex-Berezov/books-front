@@ -10,6 +10,7 @@ import type { FaqWrite } from './faq';
 import type { LlmMoney } from './llm';
 import type { SeoCoreWrite, SeoMetaWrite } from './seo-core';
 import type { SummaryWrite } from './summary-write';
+import type { TextReviseRun } from './text-revise';
 import type { WorldAcceptAll, WorldWrite, WorldWriteValue } from './world-write';
 
 /** Пауза операции ход не меняет: он `building`, причина — `operation.pauseReason`. */
@@ -19,9 +20,10 @@ export type ContentDraftStatus = 'building' | 'ready' | 'failed' | 'discarded';
  * Ответ общих ручек решений по ходу (`content-drafts/:id/items/:index/regenerate|accept|discard`,
  * `content-drafts/:id/discard-run`): форма зависит от вида строки хода, сервер выбирает её сам
  * (`oneOf` в схеме, решение арбитра `F07 | F07-1`, В6). Ход анализа и ход мира несут `steps`; ход
- * мира отличает `candidates`.
+ * мира отличает `candidates`. Ход «Revise» (F10-1) отвечает тем же ручкам «Accept» и «Discard» (без покрытия ключей);
+ * его отличает отсутствие `steps` и `owns`.
  */
-export type ContentDraftRun = SummaryWrite | AnalysisWrite | WorldWrite;
+export type ContentDraftRun = SummaryWrite | AnalysisWrite | WorldWrite | TextReviseRun;
 
 /**
  * Ответ «Discard run» (`content-drafts/:id/discard-run`): сюда же — ход «Build SEO core» (F09-3,

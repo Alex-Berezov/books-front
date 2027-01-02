@@ -721,6 +721,27 @@ export type {
   SummaryWriteVerdict,
 } from './summary-write';
 
+// Revise run «Revise» of summary and analysis (F10-1): start admin and content_manager, accept admin
+export type {
+  StartTextReviseRequest,
+  TextRevise,
+  TextReviseAnalysisBlock,
+  TextReviseEstimate,
+  TextReviseEstimateParams,
+  TextReviseItem,
+  TextReviseNothingReason,
+  TextReviseOutcome,
+  TextReviseRemark,
+  TextReviseRemarkCode,
+  TextReviseReview,
+  TextReviseRun,
+  TextReviseRunItem,
+  TextReviseTarget,
+  TextReviseTargetEstimate,
+  TextReviseTargetRequest,
+  TextReviseVerdict,
+} from './text-revise';
+
 // Analysis run «Write Analysis» (F07-3a), admin only
 export type {
   AnalysisAcceptAll,

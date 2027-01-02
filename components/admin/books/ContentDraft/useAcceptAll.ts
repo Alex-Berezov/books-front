@@ -10,10 +10,13 @@ import {
   type MarkEpoch,
 } from './contentDraft.utils';
 
-/** Ходы, у которых «Accept all» называет пропущенные пункты (`skipped`): анализ и мир; у ходов SEO и FAQ предложений нет. */
+/**
+ * Ходы, у которых «Accept all» называет пропущенные пункты (`skipped`): анализ и мир; у ходов SEO
+ * и FAQ предложений нет, правки «Revise» принимаются только по одной (F10-1, 409 `TEXT_REVISE_ONE_BY_ONE`).
+ */
 export type AcceptAllKind = Exclude<
   ContentDraftKind,
-  'summary_write' | 'seo_core_write' | 'seo_meta_write' | 'faq_write'
+  'summary_write' | 'seo_core_write' | 'seo_meta_write' | 'faq_write' | 'text_revise'
 >;
 
 /** Код 409 хода, который обрывает проход «Accept all»: ход не готов (новый ход, отказ, сброс). */
