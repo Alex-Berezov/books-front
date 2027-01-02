@@ -727,7 +727,7 @@ export type {
   TextRevise,
   TextReviseAnalysisBlock,
   TextReviseEstimate,
-  TextReviseEstimateParams,
+  TextReviseEstimateRequest,
   TextReviseItem,
   TextReviseNothingReason,
   TextReviseOutcome,

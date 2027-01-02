@@ -29,7 +29,7 @@ export type TextReviseAnalysisBlock =
   | 'discussionQuestions'
   | 'faq';
 
-/** Цель в теле старта и в параметре `targets` оценки. */
+/** Цель в теле старта и в теле оценки. */
 export type TextReviseTargetRequest =
   | { kind: 'summary'; part: 'brief' | 'full' }
   | { kind: 'summary'; part: 'section'; number: number }
@@ -56,9 +56,9 @@ export interface StartTextReviseRequest {
   limitUsd?: LlmMoney;
 }
 
-/** Параметры `GET /admin/versions/:id/revisions/estimate`: цели — JSON-массивом строкой. */
-export interface TextReviseEstimateParams {
-  targets: string;
+/** Тело `POST /admin/versions/:id/revisions/estimate`: те же цели и замечание, что у старта, без лимита. */
+export interface TextReviseEstimateRequest {
+  targets: TextReviseTargetRequest[];
   remark?: string;
 }
 
@@ -86,7 +86,8 @@ export type TextReviseRemarkCode =
   | 'REVISE_LOST_ELEMENT'
   | 'REVISE_TOO_WIDE'
   | 'REVISE_OVERSPAM'
-  | 'LENGTH_OUT';
+  | 'LENGTH_OUT'
+  | 'STRUCTURE_BROKEN';
 
 export interface TextReviseRemark {
   code: TextReviseRemarkCode;
